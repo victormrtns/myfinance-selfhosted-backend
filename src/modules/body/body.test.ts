@@ -19,6 +19,9 @@ describe('body routes', () => {
   it('rejects a second check-in on the same date', async () => {
     await post({ date: '2026-12-01', weightKg: 84, kcalTarget: 2100 });
     expect((await post({ date: '2026-12-01', weightKg: 83, kcalTarget: 2100 })).statusCode).toBe(409);
+    const other = (await post({ date: '2026-12-02', weightKg: 83, kcalTarget: 2100 })).json();
+    const r = await app.inject({ method: 'PATCH', url: `/body/check-ins/${other.id}`, headers: authHeader(), payload: { date: '2026-12-01' } });
+    expect(r.statusCode).toBe(409);
   });
 
   it('validates input', async () => {

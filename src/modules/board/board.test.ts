@@ -69,4 +69,13 @@ describe('board', () => {
     expect((await post('2026-02-31', '2026-03-10')).statusCode).toBe(400);
     expect((await post('2026-12-10', '2026-12-01')).statusCode).toBe(400);
   });
+
+  it('duplicate sprint number is 409, unknown sprintId is 400', async () => {
+    const sp = { number: 3, name: 's', startDate: '2026-12-01', endDate: '2026-12-07' };
+    await app.inject({ method: 'POST', url: '/board/sprints', headers: authHeader(), payload: sp });
+    expect((await app.inject({ method: 'POST', url: '/board/sprints', headers: authHeader(), payload: sp })).statusCode).toBe(409);
+    const r = await app.inject({ method: 'POST', url: '/board/tasks', headers: authHeader(),
+      payload: { title: 't', epic: 'e', difficulty: 'FACIL', priority: 'BAIXA', sprintId: '00000000-0000-4000-8000-000000000000' } });
+    expect(r.statusCode).toBe(400);
+  });
 });

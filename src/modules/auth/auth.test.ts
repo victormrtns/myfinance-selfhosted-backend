@@ -14,6 +14,12 @@ describe('auth', () => {
     expect(r.json()).toMatchObject({ status: 'ok', apiVersion: '2027.1' });
   });
 
+  it('framework errors keep their status (415) in the error envelope', async () => {
+    const r = await app.inject({ method: 'POST', url: '/body/check-ins', headers: { ...authHeader(), 'content-type': 'application/xml' }, payload: '<x/>' });
+    expect(r.statusCode).toBe(415);
+    expect(r.json().success).toBe(false);
+  });
+
   it('401 without token', async () => {
     const r = await app.inject({ method: 'GET', url: '/me' });
     expect(r.statusCode).toBe(401);

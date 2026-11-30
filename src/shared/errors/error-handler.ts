@@ -13,6 +13,12 @@ interface ErrorResponse {
   };
 }
 
+const PRISMA_ERRORS: Record<string, [number, string, string]> = {
+  P2002: [409, 'CONFLICT', 'Resource already exists'],
+  P2003: [400, 'INVALID_REFERENCE', 'Referenced resource does not exist'],
+  P2025: [404, 'NOT_FOUND', 'Resource not found'],
+};
+
 /**
  * Centralized error handler for Fastify
  * Converts all errors to a consistent format
@@ -83,6 +89,21 @@ export function errorHandler(
       },
     };
     reply.status(400).send(response);
+    return;
+  }
+
+  // Prisma constraint errors raised by races or bad references (unique, FK, missing row)
+  const prisma = error.name === 'PrismaClientKnownRequestError'
+    ? PRISMA_ERRORS[(error as { code?: string }).code ?? ''] : undefined;
+  if (prisma) {
+    reply.status(prisma[0]).send({ success: false, error: { code: prisma[1], message: prisma[2] } });
+    return;
+  }
+
+  // Fastify/plugin errors that carry their own 4xx status (415, 413, 429...)
+  const status = (error as FastifyError).statusCode;
+  if (typeof status === 'number' && status >= 400 && status < 500) {
+    reply.status(status).send({ success: false, error: { code: (error as FastifyError).code ?? 'BAD_REQUEST', message: error.message } });
     return;
   }
 
