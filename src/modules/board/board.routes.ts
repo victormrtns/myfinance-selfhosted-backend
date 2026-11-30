@@ -9,7 +9,7 @@ const bot = { config: { allowBot: true } };
 export async function boardRoutes(app: FastifyInstance) {
   app.get('/board/tasks', bot, async (req) => svc.listTasks(s.listQuery.parse(req.query).sprintId));
   app.get('/board/tasks/:id', bot, async (req) => svc.getTask(idParam.parse(req.params).id));
-  app.post('/board/tasks', bot, async (req, reply) => reply.code(201).send(await svc.createTask(s.createTaskSchema.parse(req.body))));
+  app.post('/board/tasks', bot, async (req, reply) => reply.code(201).send(await svc.createTask(req.actor, s.createTaskSchema.parse(req.body))));
   app.patch('/board/tasks/:id', bot, async (req) => svc.updateTask(req.actor, idParam.parse(req.params).id, s.updateTaskSchema.parse(req.body)));
   app.delete('/board/tasks/:id', bot, async (req, reply) => {
     await svc.deleteTask(req.actor, idParam.parse(req.params).id);

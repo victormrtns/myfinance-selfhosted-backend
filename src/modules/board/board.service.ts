@@ -33,7 +33,14 @@ export async function getTask(id: string) {
   return { ...toTaskDto(t), comments: t.comments.map(toCommentDto) };
 }
 
-export async function createTask(input: z.infer<typeof createTaskSchema>) {
+const assertCanSet = (actor: Actor, status?: string) => {
+  if (actor.kind === 'BOT' && status === 'DONE') {
+    throw new AppError('Only the user can move a task to Feito', 403, 'BOT_CANNOT_FINISH');
+  }
+};
+
+export async function createTask(actor: Actor, input: z.infer<typeof createTaskSchema>) {
+  assertCanSet(actor, input.status);
   const last = await prisma.task.findFirst({ where: { status: input.status }, orderBy: { order: 'desc' } });
   const t = await prisma.task.create({
     data: { ...input, order: input.order ?? (last?.order ?? 0) + 1, acceptance: input.acceptance as Prisma.InputJsonValue },
@@ -43,9 +50,7 @@ export async function createTask(input: z.infer<typeof createTaskSchema>) {
 }
 
 export async function updateTask(actor: Actor, id: string, input: z.infer<typeof updateTaskSchema>) {
-  if (actor.kind === 'BOT' && input.status === 'DONE') {
-    throw new AppError('Only the user can move a task to Feito', 403, 'BOT_CANNOT_FINISH');
-  }
+  assertCanSet(actor, input.status);
   if (!(await prisma.task.findUnique({ where: { id } }))) throw new NotFoundError('Task');
   const { acceptance, ...rest } = input;
   const t = await prisma.task.update({

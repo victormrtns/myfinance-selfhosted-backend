@@ -40,6 +40,9 @@ describe('board', () => {
     expect(r.statusCode).toBe(403);
     expect(r.json().error.code).toBe('BOT_CANNOT_FINISH');
     expect((await app.inject({ method: 'DELETE', url: `/board/tasks/${id}`, headers: bot })).statusCode).toBe(403);
+    const created = await app.inject({ method: 'POST', url: '/board/tasks', headers: bot,
+      payload: { title: 't', epic: 'e', difficulty: 'FACIL', priority: 'BAIXA', status: 'DONE' } });
+    expect(created.statusCode).toBe(403);
     const ok = await app.inject({ method: 'PATCH', url: `/board/tasks/${id}`, headers: authHeader(), payload: { status: 'DONE' } });
     expect(ok.json().status).toBe('DONE');
   });
