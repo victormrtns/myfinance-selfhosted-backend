@@ -58,4 +58,12 @@ describe('body routes', () => {
     expect(s.goal).toEqual({ targetKg: 75, deadline: '2027-05-31' });
     expect(s.remainingKg).toBe(9);
   });
+  it('the first check-in becomes the start of a WEIGHT goal seeded without one', async () => {
+    await app.inject({ method: 'GET', url: '/goals', headers: authHeader() }); // seeds with startValue 77
+    await post({ date: '2026-10-01', weightKg: 90, kcalTarget: 2000 });
+    await post({ date: '2026-10-15', weightKg: 89, kcalTarget: 2000 });
+    const g = (await app.inject({ method: 'GET', url: '/goals', headers: authHeader() })).json().goals.find((x: { kind: string }) => x.kind === 'WEIGHT');
+    expect(g).toMatchObject({ startValue: 90, startDate: '2026-10-01', current: 89 });
+    expect(g.status).not.toBe('BEHIND');
+  });
 });

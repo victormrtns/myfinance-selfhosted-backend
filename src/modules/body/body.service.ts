@@ -20,7 +20,12 @@ export async function listCheckIns(userId: string) {
 export async function createCheckIn(userId: string, input: z.infer<typeof createCheckInSchema>) {
   const exists = await prisma.bodyCheckIn.findUnique({ where: { userId_date: { userId, date: toDbDate(input.date) } } });
   if (exists) throw new ConflictError('There is already a check-in on this date');
-  return toDto(await prisma.bodyCheckIn.create({ data: { ...input, userId, date: toDbDate(input.date) } }));
+  const row = await prisma.bodyCheckIn.create({ data: { ...input, userId, date: toDbDate(input.date) } });
+  // Goals seeded before any check-in start the WEIGHT goal at its own target (77 → 77); the first check-in is the real start.
+  if ((await prisma.bodyCheckIn.count({ where: { userId } })) === 1) {
+    await prisma.goal.updateMany({ where: { userId, kind: 'WEIGHT' }, data: { startValue: row.weightKg, startDate: row.date } });
+  }
+  return toDto(row);
 }
 
 export async function updateCheckIn(userId: string, id: string, input: z.infer<typeof updateCheckInSchema>) {
