@@ -9,6 +9,7 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { bodyRoutes } from './modules/body/body.routes.js';
 import { foodRoutes } from './modules/diet/foods.routes.js';
 import { logRoutes } from './modules/diet/logs.routes.js';
+import { boardRoutes } from './modules/board/board.routes.js';
 
 export const API_VERSION = '2027.1';
 
@@ -37,5 +38,6 @@ export async function buildApp(deps: { verifyIdToken?: VerifyIdToken } = {}): Pr
   await app.register(bodyRoutes);
   await app.register(foodRoutes);
   await app.register(logRoutes);
+  await app.register(boardRoutes);
   return app;
 }
