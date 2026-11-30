@@ -19,6 +19,10 @@ export async function boardRoutes(app: FastifyInstance) {
     reply.code(201).send(await svc.addComment(req.actor, idParam.parse(req.params).id, s.commentSchema.parse(req.body).body)));
   app.get('/board/sprints', bot, async () => svc.listSprints());
   app.post('/board/sprints', bot, async (req, reply) => reply.code(201).send(await svc.createSprint(s.createSprintSchema.parse(req.body))));
+  // User only (no `bot` config): the automation token cannot start or close sprints.
+  app.post('/board/sprints/:id/start', async (req) => svc.startSprint(idParam.parse(req.params).id));
+  app.post('/board/sprints/:id/close', async (req) => svc.closeSprint(idParam.parse(req.params).id));
+  app.get('/board/history', bot, async () => svc.sprintHistory());
 
   app.get('/board/tokens', async (req) => svc.listTokens(req.actor.userId));
   app.post('/board/tokens', async (req, reply) => reply.code(201).send(await svc.createToken(req.actor.userId, s.tokenSchema.parse(req.body).label)));

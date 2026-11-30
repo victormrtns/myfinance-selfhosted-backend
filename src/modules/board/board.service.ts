@@ -82,6 +82,47 @@ export async function createSprint(input: z.infer<typeof createSprintSchema>) {
   }));
 }
 
+async function sprintOr404(tx: Prisma.TransactionClient, id: string) {
+  const s = await tx.sprint.findUnique({ where: { id } });
+  if (!s) throw new NotFoundError('Sprint');
+  return s;
+}
+
+export async function startSprint(id: string) {
+  return prisma.$transaction(async (tx) => {
+    const s = await sprintOr404(tx, id);
+    if (s.status !== 'PLANNED') throw new AppError('Só uma sprint planejada pode ser iniciada', 409, 'SPRINT_NOT_PLANNED');
+    if (await tx.sprint.count({ where: { status: 'ACTIVE' } })) throw new AppError('Já existe uma sprint ativa', 409, 'SPRINT_ALREADY_ACTIVE');
+    return toSprintDto(await tx.sprint.update({ where: { id }, data: { status: 'ACTIVE' } }));
+  }, { isolationLevel: 'Serializable' });
+}
+
+export async function closeSprint(id: string) {
+  return prisma.$transaction(async (tx) => {
+    const s = await sprintOr404(tx, id);
+    if (s.status !== 'ACTIVE') throw new AppError('Só a sprint ativa pode ser encerrada', 409, 'SPRINT_NOT_ACTIVE');
+    const { count } = await tx.task.updateMany({ where: { sprintId: id, status: { not: 'DONE' } }, data: { sprintId: null, status: 'BACKLOG' } });
+    return { ...toSprintDto(await tx.sprint.update({ where: { id }, data: { status: 'DONE' } })), carriedOver: count };
+  });
+}
+
+export async function sprintHistory() {
+  const rows = await prisma.sprint.findMany({
+    where: { status: 'DONE' }, orderBy: { number: 'desc' },
+    include: { tasks: { where: { status: 'DONE' }, orderBy: { order: 'asc' } } },
+  });
+  return rows.map(({ tasks, ...s }) => ({
+    sprint: toSprintDto(s),
+    delivered: {
+      FACIL: tasks.filter((t) => t.difficulty === 'FACIL').length,
+      MEDIO: tasks.filter((t) => t.difficulty === 'MEDIO').length,
+      DIFICIL: tasks.filter((t) => t.difficulty === 'DIFICIL').length,
+      total: tasks.length,
+    },
+    tasks: tasks.map((t) => ({ id: t.id, code: t.code, title: t.title, difficulty: t.difficulty })),
+  }));
+}
+
 export async function listTokens(userId: string) {
   const rows = await prisma.automationToken.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } });
   return rows.map(({ id, label, createdAt, lastUsedAt, revokedAt }) => ({ id, label, createdAt, lastUsedAt, revokedAt }));
