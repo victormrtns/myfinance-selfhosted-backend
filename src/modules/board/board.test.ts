@@ -62,4 +62,11 @@ describe('board', () => {
     const list = (await app.inject({ method: 'GET', url: `/board/tasks?sprintId=${s.id}`, headers: bot })).json();
     expect(list.map((t: { id: string }) => t.id)).toEqual([id]);
   });
+
+  it('sprint dates must be real and ordered', async () => {
+    const post = (startDate: string, endDate: string) => app.inject({ method: 'POST', url: '/board/sprints', headers: authHeader(),
+      payload: { number: 9, name: 'x', startDate, endDate } });
+    expect((await post('2026-02-31', '2026-03-10')).statusCode).toBe(400);
+    expect((await post('2026-12-10', '2026-12-01')).statusCode).toBe(400);
+  });
 });

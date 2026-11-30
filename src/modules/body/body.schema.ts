@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+import { day } from '../../shared/dates.js';
 
 export const createCheckInSchema = z.object({
   date: day,

@@ -24,6 +24,8 @@ describe('body routes', () => {
   it('validates input', async () => {
     expect((await post({ date: '01/12/2026', weightKg: 84, kcalTarget: 2100 })).statusCode).toBe(400);
     expect((await post({ date: '2026-12-01', weightKg: -1, kcalTarget: 2100 })).statusCode).toBe(400);
+    expect((await post({ date: '2026-13-45', weightKg: 84, kcalTarget: 2100 })).statusCode).toBe(400);
+    expect((await post({ date: '2026-02-30', weightKg: 84, kcalTarget: 2100 })).statusCode).toBe(400);
   });
 
   it('summary uses the target valid today', async () => {

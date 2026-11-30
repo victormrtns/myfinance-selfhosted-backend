@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { day, month } from '../../shared/dates.js';
 
 export const MEALS = ['CAFE', 'ALMOCO', 'LANCHE', 'JANTAR', 'CEIA'] as const;
 export const mealEnum = z.enum(MEALS);
-export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export { day };
 
 const amount = {
   grams: z.number().positive().max(5000).optional(),
@@ -15,4 +16,4 @@ export const createLogSchema = z.object({ date: day, meal: mealEnum, foodId: z.s
 export const updateLogSchema = z.object({ meal: mealEnum.optional(), ...amount })
   .refine((v) => !(v.grams !== undefined && v.quantity !== undefined), 'Informe grams ou quantity (apenas um)');
 export const settingsSchema = z.object({ marginPct: z.number().min(0).max(30) });
-export const monthQuery = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() });
+export const monthQuery = z.object({ month: month.optional() });

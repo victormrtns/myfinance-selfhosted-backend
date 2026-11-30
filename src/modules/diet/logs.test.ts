@@ -44,6 +44,14 @@ describe('diet logs', () => {
     expect(day.status).toBe('IN');
   });
 
+  it('rejects impossible dates and months with 400', async () => {
+    const get = (url: string) => app.inject({ method: 'GET', url, headers: authHeader() });
+    expect((await get('/diet/days/2026-02-30')).statusCode).toBe(400);
+    expect((await get('/diet/streak?month=2026-13')).statusCode).toBe(400);
+    const egg = await food('ovo inteiro cozido');
+    expect((await log({ date: '2026-13-45', meal: 'CAFE', foodId: egg.id, grams: 50 })).statusCode).toBe(400);
+  });
+
   it('repeat yesterday copies the meal', async () => {
     const egg = await food('ovo inteiro cozido');
     await log({ date: '2026-12-04', meal: 'CAFE', foodId: egg.id, quantity: 2 });
