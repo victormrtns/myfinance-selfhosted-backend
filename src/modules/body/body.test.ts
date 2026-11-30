@@ -48,4 +48,14 @@ describe('body routes', () => {
     expect(p.json().weightKg).toBe(83.5);
     expect((await app.inject({ method: 'DELETE', url: `/body/check-ins/${id}`, headers: authHeader() })).statusCode).toBe(204);
   });
+
+  it('summary follows the edited WEIGHT goal', async () => {
+    await post({ date: '2026-11-20', weightKg: 84, kcalTarget: 2100 });
+    const goals = (await app.inject({ method: 'GET', url: '/goals', headers: authHeader() })).json().goals;
+    const weight = goals.find((g: { kind: string }) => g.kind === 'WEIGHT');
+    await app.inject({ method: 'PATCH', url: `/goals/${weight.id}`, headers: authHeader(), payload: { target: 75 } });
+    const s = (await app.inject({ method: 'GET', url: '/body/summary', headers: authHeader() })).json();
+    expect(s.goal).toEqual({ targetKg: 75, deadline: '2027-05-31' });
+    expect(s.remainingKg).toBe(9);
+  });
 });

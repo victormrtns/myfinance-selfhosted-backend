@@ -2,7 +2,8 @@ import type { BodyCheckIn } from '../../generated/prisma/client.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import { fromDbDate, toDbDate, todayLocal } from '../../shared/dates.js';
-import { WEIGHT_GOAL, weightSummary } from './weight-goal.js';
+import { weightSummary } from './weight-goal.js';
+import { getGoalByKind } from '../goals/goals.service.js';
 import type { z } from 'zod';
 import type { createCheckInSchema, updateCheckInSchema } from './body.schema.js';
 
@@ -43,13 +44,15 @@ export async function kcalTargetOn(userId: string, day: string): Promise<number 
 
 export async function bodySummary(userId: string) {
   const today = todayLocal();
+  const g = await getGoalByKind(userId, 'WEIGHT');
+  const goal = { targetKg: g.target.toNumber(), deadline: fromDbDate(g.deadline) };
   const rows = await prisma.bodyCheckIn.findMany({ where: { userId }, orderBy: { date: 'asc' } });
   const dtos = rows.map(toDto);
-  const s = weightSummary({ today, checkIns: dtos });
+  const s = weightSummary({ today, goal, checkIns: dtos });
   return {
     latest: dtos[dtos.length - 1] ?? null,
     kcalTargetToday: await kcalTargetOn(userId, today),
-    goal: { ...WEIGHT_GOAL },
+    goal,
     remainingKg: s.remainingKg,
     monthsLeft: s.monthsLeft,
     monthlyPaceKg: s.monthlyPaceKg,
