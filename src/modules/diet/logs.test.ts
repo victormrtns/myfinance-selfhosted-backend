@@ -74,6 +74,20 @@ describe('diet logs', () => {
     expect(today.meals.CAFE).toHaveLength(1);
   });
 
+  it('a check-in mid-month changes the target from its date on', async () => {
+    await app.inject({ method: 'POST', url: '/body/check-ins', headers: authHeader(),
+      payload: { date: '2026-12-03', weightKg: 83, kcalTarget: 500 } });
+    const rice = await food('arroz tipo 1 cozido'); // ~128 kcal / 100 g → 768 kcal/day
+    for (const date of ['2026-12-02', '2026-12-03']) {
+      await log({ date, meal: 'ALMOCO', foodId: rice.id, grams: 300 });
+      await log({ date, meal: 'JANTAR', foodId: rice.id, grams: 300 });
+    }
+    const s = (await app.inject({ method: 'GET', url: '/diet/streak?month=2026-12', headers: authHeader() })).json();
+    expect(s.days.slice(1, 3).map((d: { status: string }) => d.status)).toEqual(['IN', 'OUT']);
+    expect(s.current).toBe(0);
+    expect(s.record).toBe(1);
+  });
+
   it('streak and month percentage', async () => {
     const rice = await food('arroz tipo 1 cozido'); // ~128 kcal / 100 g
     for (const date of ['2026-12-02', '2026-12-03', '2026-12-04']) {
