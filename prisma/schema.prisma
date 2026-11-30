@@ -18,6 +18,9 @@ model User {
   dietSettings DietSettings?
   checkIns     BodyCheckIn[]
   tokens       AutomationToken[]
+  goals        Goal[]
+  reserves     Reserve[]
+  settings     UserSettings?
 
   @@map("users")
 }
@@ -199,4 +202,104 @@ model AutomationToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("automation_tokens")
+}
+
+enum GoalKind {
+  SPAIN_RESERVE
+  BTC_SATS
+  TRAINING_JIU
+  TRAINING_GYM
+  WEIGHT
+  CUSTOM
+}
+
+enum GoalAggregation {
+  SUM
+  LAST
+}
+
+model Goal {
+  id          String          @id @default(uuid()) @db.Uuid
+  userId      String          @map("user_id") @db.Uuid
+  kind        GoalKind
+  title       String
+  target      Decimal         @db.Decimal(16, 2)
+  unit        String
+  startDate   DateTime        @map("start_date") @db.Date
+  deadline    DateTime        @db.Date
+  deadlineMax DateTime?       @map("deadline_max") @db.Date
+  startValue  Decimal         @default(0) @map("start_value") @db.Decimal(16, 2)
+  aggregation GoalAggregation @default(SUM)
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries  GoalEntry[]
+  reserves Reserve[]
+
+  @@index([userId])
+  @@map("goals")
+}
+
+model GoalEntry {
+  id        String   @id @default(uuid()) @db.Uuid
+  goalId    String   @map("goal_id") @db.Uuid
+  date      DateTime @db.Date
+  value     Decimal  @db.Decimal(16, 2)
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([goalId, date])
+  @@map("goal_entries")
+}
+
+enum Currency {
+  BRL
+  EUR
+}
+
+enum ReserveMoveKind {
+  DEPOSIT
+  WITHDRAW
+}
+
+model Reserve {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @map("user_id") @db.Uuid
+  name               String
+  currency           Currency @default(BRL)
+  countsTowardGoalId String?  @map("counts_toward_goal_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal  Goal?         @relation(fields: [countsTowardGoalId], references: [id], onDelete: SetNull)
+  moves ReserveMove[]
+
+  @@map("reserves")
+}
+
+model ReserveMove {
+  id        String          @id @default(uuid()) @db.Uuid
+  reserveId String          @map("reserve_id") @db.Uuid
+  date      DateTime        @db.Date
+  kind      ReserveMoveKind
+  amount    Decimal         @db.Decimal(14, 2)
+  note      String?
+  createdAt DateTime        @default(now()) @map("created_at")
+
+  reserve Reserve @relation(fields: [reserveId], references: [id], onDelete: Cascade)
+
+  @@index([reserveId, date])
+  @@map("reserve_moves")
+}
+
+model UserSettings {
+  userId      String   @id @map("user_id") @db.Uuid
+  spainDate   DateTime @map("spain_date") @db.Date
+  goalsSeeded Boolean  @default(false) @map("goals_seeded")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
 }
