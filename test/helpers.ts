@@ -1,0 +1,21 @@
+import { buildApp } from '../src/app.js';
+import { prisma } from '../src/shared/db/prisma.js';
+
+// Fake Firebase: the token string is "test:<email>"
+export const verifyIdToken = async (token: string) => {
+  if (!token.startsWith('test:')) throw new Error('bad token');
+  const email = token.slice(5);
+  return { uid: `uid-${email}`, email };
+};
+
+export const buildTestApp = () => buildApp({ verifyIdToken });
+
+export const authHeader = (email = 'owner@example.com') => ({ authorization: `Bearer test:${email}` });
+export const botHeader = (raw: string) => ({ authorization: `Bearer ${raw}` });
+
+export async function resetDb() {
+  await prisma.$executeRawUnsafe(
+    'TRUNCATE task_comments, tasks, sprints, automation_tokens, food_logs, diet_settings, body_check_ins, users RESTART IDENTITY CASCADE',
+  );
+  await prisma.food.deleteMany({ where: { source: 'CUSTOM' } });
+}

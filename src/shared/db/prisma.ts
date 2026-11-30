@@ -30,19 +30,6 @@ if (isDevelopment) {
   globalThis.__prisma = prisma;
 }
 
-export async function connectDatabase(): Promise<void> {
-  try {
-    await prisma.$connect();
-    // Set timezone to UTC-3 (America/Sao_Paulo) in PostgreSQL
-    await prisma.$executeRaw`SET timezone = 'America/Sao_Paulo'`;
-    console.log('✅ Database connected (timezone: UTC-3)');
-  } catch (error) {
-    console.error('❌ Database connection failed:', error);
-    // Don't exit - allow server to start for health checks
-    throw error;
-  }
-}
-
 export async function disconnectDatabase(): Promise<void> {
   await prisma.$disconnect();
   console.log('📴 Database disconnected');
