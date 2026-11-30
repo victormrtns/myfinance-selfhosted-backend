@@ -63,6 +63,17 @@ describe('diet logs', () => {
     expect(today.status).toBe('IN_PROGRESS');
   });
 
+  it('repeat yesterday twice (double tap) does not duplicate', async () => {
+    const egg = await food('ovo inteiro cozido');
+    await log({ date: '2026-12-04', meal: 'CAFE', foodId: egg.id, quantity: 2 });
+    const url = '/diet/days/2026-12-05/meals/CAFE/repeat-yesterday';
+    await app.inject({ method: 'POST', url, headers: authHeader() });
+    const again = await app.inject({ method: 'POST', url, headers: authHeader() });
+    expect(again.json()).toHaveLength(0);
+    const today = (await app.inject({ method: 'GET', url: '/diet/days/2026-12-05', headers: authHeader() })).json();
+    expect(today.meals.CAFE).toHaveLength(1);
+  });
+
   it('streak and month percentage', async () => {
     const rice = await food('arroz tipo 1 cozido'); // ~128 kcal / 100 g
     for (const date of ['2026-12-02', '2026-12-03', '2026-12-04']) {

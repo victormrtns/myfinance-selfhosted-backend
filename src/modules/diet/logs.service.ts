@@ -63,9 +63,16 @@ export async function deleteLog(userId: string, id: string) {
 }
 
 export async function repeatYesterday(userId: string, date: string, meal: Meal) {
-  const source = await prisma.foodLog.findMany({ where: { userId, date: dates.toDbDate(dates.addDays(date, -1)), meal } });
+  const [source, existing] = await Promise.all([
+    prisma.foodLog.findMany({ where: { userId, date: dates.toDbDate(dates.addDays(date, -1)), meal } }),
+    prisma.foodLog.findMany({ where: { userId, date: dates.toDbDate(date), meal } }),
+  ]);
+  // Idempotent against a double tap: skip entries already copied (same food and amount).
+  // ponytail: not race-proof for two truly concurrent requests; a unique key would be.
+  const key = (l: FoodLog) => `${l.foodId}|${l.foodName}|${l.grams}|${l.quantity}`;
+  const have = new Set(existing.map(key));
   const created = [];
-  for (const s of source) {
+  for (const s of source.filter((l) => !have.has(key(l)))) {
     const { id: _id, createdAt: _c, date: _d, ...rest } = s;
     created.push(toLogDto(await prisma.foodLog.create({ data: { ...rest, date: dates.toDbDate(date) } })));
   }
