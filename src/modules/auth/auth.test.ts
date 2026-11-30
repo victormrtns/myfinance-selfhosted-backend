@@ -20,6 +20,17 @@ describe('auth', () => {
     expect(r.json().success).toBe(false);
   });
 
+  it('unknown route is 404, not 401', async () => {
+    expect((await app.inject({ method: 'GET', url: '/nope' })).statusCode).toBe(404);
+  });
+
+  it('CORS preflight passes without a token', async () => {
+    const r = await app.inject({ method: 'OPTIONS', url: '/me',
+      headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'GET' } });
+    expect(r.statusCode).toBe(204);
+    expect(r.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+  });
+
   it('401 without token', async () => {
     const r = await app.inject({ method: 'GET', url: '/me' });
     expect(r.statusCode).toBe(401);

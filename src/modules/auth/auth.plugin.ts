@@ -27,7 +27,7 @@ export const authPlugin = fp(async (app: FastifyInstance, opts: { verifyIdToken:
 
   app.addHook('onRequest', async (req) => {
     const config = req.routeOptions.config;
-    if (config?.public || req.method === 'OPTIONS') return;
+    if (config?.public || req.method === 'OPTIONS' || req.is404) return; // 404s fall through to the not-found handler
 
     const token = bearer(req);
     if (!token) throw new UnauthorizedError('Bearer token required');
