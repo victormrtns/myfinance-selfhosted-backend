@@ -7,6 +7,7 @@ import { errorHandler } from './shared/errors/error-handler.js';
 import { authPlugin, type VerifyIdToken } from './modules/auth/auth.plugin.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { bodyRoutes } from './modules/body/body.routes.js';
+import { foodRoutes } from './modules/diet/foods.routes.js';
 
 export const API_VERSION = '2027.1';
 
@@ -33,5 +34,6 @@ export async function buildApp(deps: { verifyIdToken?: VerifyIdToken } = {}): Pr
   await app.register(authPlugin, { verifyIdToken: deps.verifyIdToken ?? firebaseVerifier });
   await app.register(authRoutes);
   await app.register(bodyRoutes);
+  await app.register(foodRoutes);
   return app;
 }
