@@ -1,10 +1,10 @@
 import type { Task, Sprint, TaskComment, Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../shared/db/prisma.js';
-import { AppError, NotFoundError } from '../../shared/errors/index.js';
+import { AppError, BadRequestError, NotFoundError } from '../../shared/errors/index.js';
 import { fromDbDate, toDbDate } from '../../shared/dates.js';
 import { generateToken, hashToken } from '../auth/tokens.js';
 import type { z } from 'zod';
-import type { createTaskSchema, updateTaskSchema, createSprintSchema } from './board.schema.js';
+import type { createTaskSchema, updateTaskSchema, createSprintSchema, updateSprintSchema } from './board.schema.js';
 
 type Actor = { kind: 'USER' | 'BOT'; userId: string };
 
@@ -86,6 +86,16 @@ async function sprintOr404(tx: Prisma.TransactionClient, id: string) {
   const s = await tx.sprint.findUnique({ where: { id } });
   if (!s) throw new NotFoundError('Sprint');
   return s;
+}
+
+export async function updateSprint(id: string, input: z.infer<typeof updateSprintSchema>) {
+  const s = toSprintDto(await sprintOr404(prisma, id));
+  if ((input.startDate ?? s.startDate) > (input.endDate ?? s.endDate)) throw new BadRequestError('endDate antes de startDate');
+  const { startDate, endDate, ...rest } = input;
+  return toSprintDto(await prisma.sprint.update({
+    where: { id },
+    data: { ...rest, ...(startDate && { startDate: toDbDate(startDate) }), ...(endDate && { endDate: toDbDate(endDate) }) },
+  }));
 }
 
 export async function startSprint(id: string) {

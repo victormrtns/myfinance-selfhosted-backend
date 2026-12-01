@@ -62,6 +62,18 @@ describe('sprints', () => {
     expect((await app.inject({ method: 'GET', url: '/board/history', headers: bot })).statusCode).toBe(200);
   });
 
+  it('PATCH renames and redates a sprint (the bot may too)', async () => {
+    const t = await app.inject({ method: 'POST', url: '/board/tokens', headers: h, payload: { label: 'claude' } });
+    const s = await sprint(3);
+    const patch = (payload: object, headers = h) => app.inject({ method: 'PATCH', url: `/board/sprints/${s.id}`, headers, payload });
+    const r = await patch({ name: 'Sprint 3 — Contas', goal: 'Movimentações', endDate: '2026-12-21' }, botHeader(t.json().token));
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ number: 3, name: 'Sprint 3 — Contas', goal: 'Movimentações', startDate: '2026-12-08', endDate: '2026-12-21', status: 'PLANNED' });
+    expect((await patch({ startDate: '2026-12-22' })).statusCode).toBe(400); // after the stored endDate
+    expect((await patch({ name: '' })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PATCH', url: '/board/sprints/00000000-0000-4000-8000-000000000000', headers: h, payload: { name: 'x' } })).statusCode).toBe(404);
+  });
+
   it('404 for an unknown sprint', async () => {
     expect((await act('00000000-0000-4000-8000-000000000000', 'start')).statusCode).toBe(404);
   });

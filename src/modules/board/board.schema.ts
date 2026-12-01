@@ -22,5 +22,8 @@ export const createSprintSchema = z.object({
   number: z.number().int().positive(), name: z.string().trim().min(1).max(120),
   goal: z.string().max(500).nullable().optional(), startDate: day, endDate: day,
 }).refine((s) => s.startDate <= s.endDate, { message: 'endDate antes de startDate', path: ['endDate'] });
+export const updateSprintSchema = z.object({
+  name: z.string().trim().min(1).max(120), goal: z.string().max(500).nullable(), startDate: day, endDate: day,
+}).partial();
 export const tokenSchema = z.object({ label: z.string().trim().min(1).max(60) });
 export const listQuery = z.object({ sprintId: z.string().uuid().optional() });
