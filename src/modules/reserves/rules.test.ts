@@ -13,6 +13,7 @@ describe('goesNegativeFrom (running balance, day by day)', () => {
     ['past withdrawal that fits all later days', [D('2026-12-01', '500'), W('2026-12-10', '200'), W('2026-12-03', '300')], '2026-12-03', false],
     ['same-day deposit covers the withdrawal', [W('2026-12-05', '50'), D('2026-12-05', '50')], '2026-12-05', false],
     ['deleting a deposit a later withdrawal needs', [W('2026-12-10', '300'), D('2026-12-01', '200')], '2026-12-01', true],
+    ['an euro buy covers a withdrawal like a deposit', [{ date: '2026-12-01', kind: 'FX_BUY', amount: '100' }, W('2026-12-02', '100')], '2026-12-02', false],
     ['a negative day before `from` is not our problem', [W('2026-11-01', '10'), D('2026-12-01', '100')], '2026-12-01', false],
   ] as const)('%s', (_, moves, from, expected) => {
     expect(goesNegativeFrom(moves, from)).toBe(expected);

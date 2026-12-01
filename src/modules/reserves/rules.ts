@@ -4,12 +4,12 @@ import type { Money } from '../accounts/balance.js';
 
 type Move = { date: string; kind: ReserveMoveKind; amount: Money };
 
-/** True if the end-of-day running balance is below zero on `from` or any later day (moves of one day net out). */
+/** FX_BUY adds like a deposit. True if the end-of-day running balance is below zero on `from` or any later day (moves of one day net out). */
 export function goesNegativeFrom(moves: readonly Move[], from: string): boolean {
   const byDay = new Map<string, Prisma.Decimal>();
   for (const m of moves) {
     const a = new Prisma.Decimal(m.amount);
-    byDay.set(m.date, (byDay.get(m.date) ?? new Prisma.Decimal(0)).plus(m.kind === 'DEPOSIT' ? a : a.neg()));
+    byDay.set(m.date, (byDay.get(m.date) ?? new Prisma.Decimal(0)).plus(m.kind === 'WITHDRAW' ? a.neg() : a));
   }
   let balance = new Prisma.Decimal(0);
   for (const d of [...byDay.keys()].sort()) {

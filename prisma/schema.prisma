@@ -283,6 +283,7 @@ enum Currency {
 enum ReserveMoveKind {
   DEPOSIT
   WITHDRAW
+  FX_BUY // euros bought: amount in EUR, brlAmount paid, rate = brl/eur
 }
 
 model Reserve {
@@ -301,16 +302,22 @@ model Reserve {
 }
 
 model ReserveMove {
-  id        String          @id @default(uuid()) @db.Uuid
-  reserveId String          @map("reserve_id") @db.Uuid
-  date      DateTime        @db.Date
-  kind      ReserveMoveKind
-  amount    Decimal         @db.Decimal(14, 2)
-  note      String?
-  createdAt DateTime        @default(now()) @map("created_at")
+  id           String          @id @default(uuid()) @db.Uuid
+  reserveId    String          @map("reserve_id") @db.Uuid
+  date         DateTime        @db.Date
+  kind         ReserveMoveKind
+  amount       Decimal         @db.Decimal(14, 2)
+  note         String?
+  brlAmount    Decimal?        @map("brl_amount") @db.Decimal(14, 2)
+  rate         Decimal?        @db.Decimal(14, 6)
+  /// FX_BUY paid from a BRL reserve → its WITHDRAW there (deleting the withdrawal deletes the buy).
+  pairedMoveId String?         @unique @map("paired_move_id") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at")
 
   reserve     Reserve      @relation(fields: [reserveId], references: [id], onDelete: Cascade)
   transaction Transaction?
+  pairedMove  ReserveMove? @relation("FxPair", fields: [pairedMoveId], references: [id], onDelete: Cascade)
+  pairedBy    ReserveMove? @relation("FxPair")
 
   @@index([reserveId, date])
   @@map("reserve_moves")
