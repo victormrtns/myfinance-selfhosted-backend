@@ -3,6 +3,8 @@ import { prisma } from '../../shared/db/prisma.js';
 import { ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import { fromDbDate, toDbDate, todayLocal } from '../../shared/dates.js';
 import { weightSummary } from './weight-goal.js';
+import { weeklyWeighIns } from './weight-series.js';
+import { loadWeightSeries, syncWeightGoalStart } from './weigh-ins.service.js';
 import { getGoalByKind } from '../goals/goals.service.js';
 import type { z } from 'zod';
 import type { createCheckInSchema, updateCheckInSchema } from './body.schema.js';
@@ -21,10 +23,7 @@ export async function createCheckIn(userId: string, input: z.infer<typeof create
   const exists = await prisma.bodyCheckIn.findUnique({ where: { userId_date: { userId, date: toDbDate(input.date) } } });
   if (exists) throw new ConflictError('There is already a check-in on this date');
   const row = await prisma.bodyCheckIn.create({ data: { ...input, userId, date: toDbDate(input.date) } });
-  // Goals seeded before any check-in start the WEIGHT goal at its own target (77 → 77); the first check-in is the real start.
-  if ((await prisma.bodyCheckIn.count({ where: { userId } })) === 1) {
-    await prisma.goal.updateMany({ where: { userId, kind: 'WEIGHT' }, data: { startValue: row.weightKg, startDate: row.date } });
-  }
+  await syncWeightGoalStart(userId);
   return toDto(row);
 }
 
@@ -53,15 +52,19 @@ export async function bodySummary(userId: string) {
   const goal = { targetKg: g.target.toNumber(), deadline: fromDbDate(g.deadline) };
   const rows = await prisma.bodyCheckIn.findMany({ where: { userId }, orderBy: { date: 'asc' } });
   const dtos = rows.map(toDto);
-  const s = weightSummary({ today, goal, checkIns: dtos });
+  const series = await loadWeightSeries(userId);
+  const s = weightSummary({ today, goal, checkIns: series });
+  const bodyFat = new Map(dtos.map((c) => [c.date, c.bodyFatPct]));
   return {
     latest: dtos[dtos.length - 1] ?? null,
+    currentKg: s.latestKg,
     kcalTargetToday: await kcalTargetOn(userId, today),
     goal,
     remainingKg: s.remainingKg,
     monthsLeft: s.monthsLeft,
     monthlyPaceKg: s.monthlyPaceKg,
     expected: s.expected,
-    history: dtos.map((c) => ({ date: c.date, weightKg: c.weightKg, bodyFatPct: c.bodyFatPct })),
+    ...weeklyWeighIns(series.map((p) => p.date), today),
+    history: series.map((p) => ({ ...p, bodyFatPct: p.source === 'CHECK_IN' ? bodyFat.get(p.date) ?? null : null })),
   };
 }

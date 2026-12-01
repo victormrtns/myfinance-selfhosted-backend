@@ -67,3 +67,50 @@ describe('body routes', () => {
     expect(g.status).not.toBe('BEHIND');
   });
 });
+
+describe('weigh-ins', () => {
+  const put = (date: string, payload: object) =>
+    app.inject({ method: 'PUT', url: `/body/weigh-ins/${date}`, headers: authHeader(), payload });
+  const summary = async () => (await app.inject({ method: 'GET', url: '/body/summary', headers: authHeader() })).json();
+
+  it('upserts by date, lists newest first, filters by range and deletes', async () => {
+    const r = await put('2026-11-02', { weightKg: 85.2 });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ date: '2026-11-02', weightKg: 85.2, fasting: true, note: null });
+    await put('2026-11-04', { weightKg: 85, fasting: false, note: 'pós treino' });
+    const again = (await put('2026-11-02', { weightKg: 85.1 })).json();
+    expect(again.weightKg).toBe(85.1);
+    const all = (await app.inject({ method: 'GET', url: '/body/weigh-ins', headers: authHeader() })).json();
+    expect(all.map((w: { date: string }) => w.date)).toEqual(['2026-11-04', '2026-11-02']);
+    const ranged = (await app.inject({ method: 'GET', url: '/body/weigh-ins?from=2026-11-03&to=2026-11-30', headers: authHeader() })).json();
+    expect(ranged).toHaveLength(1);
+    expect((await app.inject({ method: 'DELETE', url: '/body/weigh-ins/2026-11-04', headers: authHeader() })).statusCode).toBe(204);
+    expect((await app.inject({ method: 'DELETE', url: '/body/weigh-ins/2026-11-04', headers: authHeader() })).statusCode).toBe(404);
+  });
+
+  it('validates input', async () => {
+    expect((await put('2026-02-30', { weightKg: 80 })).statusCode).toBe(400);
+    expect((await put('2026-11-02', { weightKg: 29 })).statusCode).toBe(400);
+    expect((await put('2026-11-02', { weightKg: 301 })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/body/weigh-ins?from=ontem', headers: authHeader() })).statusCode).toBe(400);
+  });
+
+  it('summary, history and the WEIGHT goal use the merged series', async () => {
+    await app.inject({ method: 'GET', url: '/goals', headers: authHeader() }); // seeds WEIGHT with startValue 77
+    await put('2026-10-01', { weightKg: 90 });
+    await post({ date: '2026-10-15', weightKg: 89, kcalTarget: 2000 });
+    await put('2026-10-15', { weightKg: 88.6 });
+    await put('2026-10-20', { weightKg: 88.4, fasting: false });
+    const s = await summary();
+    expect(s.currentKg).toBe(88.4);
+    expect(s.latest.weightKg).toBe(89); // latest check-in stays for kcal/body fat
+    expect(s.history).toEqual([
+      { date: '2026-10-01', weightKg: 90, source: 'WEIGH_IN', fasting: true, bodyFatPct: null },
+      { date: '2026-10-15', weightKg: 88.6, source: 'WEIGH_IN', fasting: true, bodyFatPct: null },
+      { date: '2026-10-20', weightKg: 88.4, source: 'WEIGH_IN', fasting: false, bodyFatPct: null },
+    ]);
+    expect(s).toMatchObject({ weeklyTarget: 3, weighInsThisWeek: 0, weeklyStreak: 0 });
+    const g = (await app.inject({ method: 'GET', url: '/goals', headers: authHeader() })).json().goals.find((x: { kind: string }) => x.kind === 'WEIGHT');
+    expect(g).toMatchObject({ startValue: 90, startDate: '2026-10-01', current: 88.4 });
+  });
+});

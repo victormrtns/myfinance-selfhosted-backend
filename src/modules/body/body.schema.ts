@@ -12,3 +12,10 @@ export const createCheckInSchema = z.object({
 });
 export const updateCheckInSchema = createCheckInSchema.partial();
 export const idParam = z.object({ id: z.string().uuid() });
+export const dayParam = z.object({ date: day });
+export const weighInBodySchema = z.object({
+  weightKg: z.number().min(30).max(300),
+  fasting: z.boolean().optional(),
+  note: z.string().max(500).nullable().optional(),
+});
+export const weighInRangeSchema = z.object({ from: day.optional(), to: day.optional() });

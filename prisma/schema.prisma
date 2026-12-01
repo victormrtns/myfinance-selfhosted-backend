@@ -17,6 +17,7 @@ model User {
   foodLogs     FoodLog[]
   dietSettings DietSettings?
   checkIns     BodyCheckIn[]
+  weighIns     WeighIn[]
   tokens       AutomationToken[]
   goals        Goal[]
   reserves     Reserve[]
@@ -112,6 +113,21 @@ model BodyCheckIn {
 
   @@unique([userId, date])
   @@map("body_check_ins")
+}
+
+model WeighIn {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  date      DateTime @db.Date
+  weightKg  Float    @map("weight_kg")
+  fasting   Boolean  @default(true)
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("weigh_ins")
 }
 
 enum TaskStatus {

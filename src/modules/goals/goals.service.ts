@@ -3,6 +3,7 @@ import { prisma } from '../../shared/db/prisma.js';
 import { BadRequestError, NotFoundError } from '../../shared/errors/index.js';
 import { fromDbDate, monthKey, toDbDate, todayLocal } from '../../shared/dates.js';
 import { balanceTowardGoal } from '../reserves/balance.js';
+import { loadWeightSeries } from '../body/weigh-ins.service.js';
 import { customValue, evaluate, monthSummary, type GoalSpec } from './engine.js';
 import type { z } from 'zod';
 import type { createGoalSchema, entrySchema, updateGoalSchema } from './goals.schema.js';
@@ -26,8 +27,8 @@ export async function ensureGoals(userId: string) {
     // Claiming the flag row-locks it: a parallel first call waits here and then sees goalsSeeded = true.
     const { count } = await tx.userSettings.updateMany({ where: { userId, goalsSeeded: false }, data: { goalsSeeded: true } });
     if (!count) return;
-    const first = await tx.bodyCheckIn.findFirst({ where: { userId }, orderBy: { date: 'asc' } });
-    const seeds = fixedGoals(todayLocal(), first && { date: fromDbDate(first.date), weightKg: first.weightKg });
+    const [first] = await loadWeightSeries(userId);
+    const seeds = fixedGoals(todayLocal(), first ?? null);
     for (const s of seeds) {
       const goal = await tx.goal.create({
         data: {
@@ -54,8 +55,7 @@ async function currentValue(userId: string, g: Goal, day: string): Promise<numbe
     case 'SPAIN_RESERVE':
       return (await balanceTowardGoal(g.id, day)).toNumber();
     case 'WEIGHT': {
-      const c = await prisma.bodyCheckIn.findFirst({ where: { userId, date: { lte: toDbDate(day) } }, orderBy: { date: 'desc' }, select: { weightKg: true } });
-      return c?.weightKg ?? null;
+      return (await loadWeightSeries(userId, day)).at(-1)?.weightKg ?? null;
     }
     case 'CUSTOM': {
       const rows = await prisma.goalEntry.findMany({ where: { goalId: g.id, date: { lte: toDbDate(day) } }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] });
