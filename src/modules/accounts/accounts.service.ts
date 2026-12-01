@@ -17,10 +17,26 @@ async function withBalances(rows: Account[]) {
   }));
 }
 
+/** Credit cards live in the same table but are not accounts for these routes (see modules/cards). */
+const notCard = { type: { not: 'CREDIT_CARD' } } as const;
+
 export async function getAccount(userId: string, id: string) {
-  const a = await prisma.account.findFirst({ where: { id, userId } });
+  const a = await prisma.account.findFirst({ where: { id, userId, ...notCard } });
   if (!a) throw new NotFoundError('Account');
   return a;
+}
+
+export async function getCard(userId: string, id: string) {
+  const c = await prisma.account.findFirst({ where: { id, userId, type: 'CREDIT_CARD' } });
+  if (!c) throw new NotFoundError('Card');
+  return c;
+}
+
+/** For new purchases: the card must be the user's and not archived. */
+export async function usableCard(userId: string, id: string) {
+  const c = await getCard(userId, id);
+  if (c.archived) throw new AppError('Cartão arquivado não recebe compras', 409, 'CARD_ARCHIVED');
+  return c;
 }
 
 /** For new entries: the account must be the user's and not archived. */
@@ -31,7 +47,7 @@ export async function usableAccount(userId: string, id: string) {
 }
 
 export async function listAccounts(userId: string) {
-  return withBalances(await prisma.account.findMany({ where: { userId }, orderBy: [{ archived: 'asc' }, { createdAt: 'asc' }] }));
+  return withBalances(await prisma.account.findMany({ where: { userId, ...notCard }, orderBy: [{ archived: 'asc' }, { createdAt: 'asc' }] }));
 }
 
 export async function createAccount(userId: string, input: z.infer<typeof createAccountSchema>) {

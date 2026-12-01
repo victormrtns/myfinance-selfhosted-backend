@@ -66,7 +66,7 @@ describe('invoiceStatus', () => {
 
 describe('buildInvoices', () => {
   const card = { closingDay: 10, dueDay: 17, initialDebt: '0', firstMonth: '2026-12' };
-  const build = (entries: CardEntry[], today: string, c = card, from = '2026-12', to = '2027-02') => buildInvoices(c, entries, from, to, today);
+  const build = (entries: CardEntry[], today: string, c = card, from = '2026-12', to = '2027-02') => buildInvoices(c, entries, { from, to }, today);
 
   it('describes one invoice', () => {
     const [dec] = build([buy('2026-11-11', '100'), buy('2026-12-10', '50.50'), refund('2026-12-01', '20'), buy('2026-12-11', '999')], '2026-12-05');
@@ -120,7 +120,7 @@ describe('buildInvoices', () => {
 
   it('closing day 31: all of February stays in February', () => {
     const c = { ...card, closingDay: 31, dueDay: 10, firstMonth: '2027-01' };
-    const [jan, feb, mar] = buildInvoices(c, [buy('2027-01-31', '1'), buy('2027-02-01', '2'), buy('2027-02-28', '4'), buy('2027-03-01', '8')], '2027-01', '2027-03', '2027-03-05');
+    const [jan, feb, mar] = buildInvoices(c, [buy('2027-01-31', '1'), buy('2027-02-01', '2'), buy('2027-02-28', '4'), buy('2027-03-01', '8')], { from: '2027-01', to: '2027-03' }, '2027-03-05');
     expect([jan.purchases, feb.purchases, mar.purchases]).toEqual(['1.00', '6.00', '8.00']);
     expect([feb.periodStart, feb.periodEnd, feb.dueDate]).toEqual(['2027-02-01', '2027-02-28', '2027-03-10']);
   });

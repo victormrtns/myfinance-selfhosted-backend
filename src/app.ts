@@ -15,6 +15,7 @@ import { reserveRoutes } from './modules/reserves/reserves.routes.js';
 import { accountRoutes } from './modules/accounts/accounts.routes.js';
 import { categoryRoutes } from './modules/categories/categories.routes.js';
 import { transactionRoutes } from './modules/transactions/transactions.routes.js';
+import { cardRoutes } from './modules/cards/cards.routes.js';
 
 export const API_VERSION = '2027.1';
 
@@ -49,5 +50,6 @@ export async function buildApp(deps: { verifyIdToken?: VerifyIdToken } = {}): Pr
   await app.register(accountRoutes);
   await app.register(categoryRoutes);
   await app.register(transactionRoutes);
+  await app.register(cardRoutes);
   return app;
 }

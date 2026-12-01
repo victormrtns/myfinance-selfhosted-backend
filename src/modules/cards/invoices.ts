@@ -35,10 +35,10 @@ export function invoiceStatus(i: { charged: Money; payments: Money; amountDue: M
 }
 
 /**
- * Every invoice from `from` to `to` (YYYY-MM, inclusive). The chain starts at `firstMonth` (or the earliest entry),
+ * Every invoice from `from` to `to` (YYYY-MM, inclusive; default: first invoice → the current or last active one). The chain starts at `firstMonth` (or the earliest entry),
  * where the initial debt enters as carried balance; what is left of an invoice carries into the next one.
  */
-export function buildInvoices(card: CardTerms & { initialDebt: Money; firstMonth: string }, entries: readonly CardEntry[], from: string, to: string, today: string) {
+export function buildInvoices(card: CardTerms & { initialDebt: Money; firstMonth: string }, entries: readonly CardEntry[], range: { from?: string; to?: string }, today: string) {
   const purchases = new Map<string, Prisma.Decimal>();
   const payments = new Map<string, Prisma.Decimal>();
   const add = (map: Map<string, Prisma.Decimal>, m: string, v: Prisma.Decimal) => map.set(m, (map.get(m) ?? D()).plus(v));
@@ -48,6 +48,8 @@ export function buildInvoices(card: CardTerms & { initialDebt: Money; firstMonth
   }
   const active = [card.firstMonth, ...purchases.keys(), ...payments.keys()].sort();
   const first = active[0];
+  const from = range.from ?? first;
+  const to = range.to ?? [active[active.length - 1], cycleOf(today, card), from].sort()[2];
   const last = [active[active.length - 1], to].sort()[1];
 
   const chain: { month: string; previous: Prisma.Decimal; purchases: Prisma.Decimal; payments: Prisma.Decimal; left: Prisma.Decimal }[] = [];

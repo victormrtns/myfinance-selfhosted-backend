@@ -44,4 +44,29 @@ describe('regression: pre-card data', () => {
     const { food } = await oldStyleDataset();
     await expectOldNumbers(food);
   });
+
+  it('cards, purchases and invoice payments from another account leave the old numbers untouched', async () => {
+    const { food } = await oldStyleDataset();
+    const c = await json('POST', '/accounts', { name: 'Conta nova', initialBalance: '1000' });
+    const card = await json('POST', '/cards', { name: 'Visa', closingDay: 10, dueDay: 17, initialDebt: '500' });
+    const buy = await call('POST', '/transactions', { cardId: card.id, kind: 'EXPENSE', amount: '250', date: '2027-02-05', description: 'Compra' });
+    expect(buy.statusCode).toBe(201);
+    const paid = await call('POST', `/cards/${card.id}/invoices/2027-02/payments`, { fromAccountId: c.id, amount: '250', date: '2027-02-12' });
+    expect(paid.statusCode).toBe(201);
+    await expectOldNumbers(food);
+    expect((await json('GET', '/accounts'))[2]).toMatchObject({ name: 'Conta nova', balance: '750.00' });
+    // And undoing everything brings the new account back too.
+    expect((await call('DELETE', `/transactions/${paid.json().id}`)).statusCode).toBe(204);
+    expect((await call('DELETE', `/transactions/${buy.json().id}`)).statusCode).toBe(204);
+    expect((await call('DELETE', `/cards/${card.id}`)).statusCode).toBe(204);
+    await expectOldNumbers(food);
+    expect((await json('GET', '/accounts'))[2].balance).toBe('1000.00');
+  });
+
+  it('rows written before the migration (no card columns) read back as before', async () => {
+    const { a } = await oldStyleDataset();
+    const rows = await json('GET', `/transactions?accountId=${a.id}`);
+    expect(rows).toHaveLength(5);
+    for (const t of rows) expect(t).toMatchObject({ accountId: a.id, accountName: 'Nubank', cardId: null, cardName: null, invoiceMonth: null });
+  });
 });

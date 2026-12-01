@@ -10,7 +10,10 @@ type SummaryTx = {
 
 const zero = () => new Prisma.Decimal(0);
 
-/** One month of transactions. RESERVE is money saved, not spent: it never counts as expense. */
+/**
+ * One month of transactions. RESERVE is money saved, not spent: it never counts as expense.
+ * A card purchase is an EXPENSE in the month it was made, so CARD_PAYMENT (paying the invoice) counts nowhere.
+ */
 export function monthSummary(txs: readonly SummaryTx[]) {
   let income = zero(), expense = zero(), reserved = zero();
   const cats = new Map<string | null, { categoryId: string | null; name: string; color: string; total: Prisma.Decimal }>();
@@ -18,7 +21,7 @@ export function monthSummary(txs: readonly SummaryTx[]) {
     const a = new Prisma.Decimal(t.amount);
     if (t.kind === 'INCOME') income = income.plus(a);
     else if (t.kind === 'RESERVE') reserved = t.reserveKind === 'WITHDRAW' ? reserved.minus(a) : reserved.plus(a);
-    else {
+    else if (t.kind === 'EXPENSE') {
       expense = expense.plus(a);
       const key = t.category?.id ?? null;
       const c = cats.get(key) ?? { categoryId: key, name: t.category?.name ?? 'Sem categoria', color: t.category?.color ?? '#8A8A8A', total: zero() };
