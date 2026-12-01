@@ -195,6 +195,13 @@ describe('invoices and payments', () => {
     expect((await json('GET', '/cards'))[0].currentDebt).toBe('0.00');
   });
 
+  it('rejects paying an invoice later than the open one (422)', async () => {
+    const acc = await account();
+    const c = await card();
+    const r = await pay(c.id, '2040-01', acc.id, '10');
+    expect([r.statusCode, r.json().error.code, r.json().error.message]).toEqual([422, 'INVOICE_IN_FUTURE', 'Essa fatura ainda não existe.']);
+  });
+
   it('rejects paying more than the invoice owes (422) and bad input', async () => {
     const acc = await account();
     const c = await card();

@@ -49,9 +49,9 @@ describe('regression: pre-card data', () => {
     const { food } = await oldStyleDataset();
     const c = await json('POST', '/accounts', { name: 'Conta nova', initialBalance: '1000' });
     const card = await json('POST', '/cards', { name: 'Visa', closingDay: 10, dueDay: 17, initialDebt: '500' });
-    const buy = await call('POST', '/transactions', { cardId: card.id, kind: 'EXPENSE', amount: '250', date: '2027-02-05', description: 'Compra' });
+    const buy = await call('POST', '/transactions', { cardId: card.id, kind: 'EXPENSE', amount: '250', date: '2026-11-05', description: 'Compra' });
     expect(buy.statusCode).toBe(201);
-    const paid = await call('POST', `/cards/${card.id}/invoices/2027-02/payments`, { fromAccountId: c.id, amount: '250', date: '2027-02-12' });
+    const paid = await call('POST', `/cards/${card.id}/invoices/2026-11/payments`, { fromAccountId: c.id, amount: '250', date: '2026-11-12' });
     expect(paid.statusCode).toBe(201);
     await expectOldNumbers(food);
     expect((await json('GET', '/accounts'))[2]).toMatchObject({ name: 'Conta nova', balance: '750.00' });

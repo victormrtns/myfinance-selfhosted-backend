@@ -108,6 +108,7 @@ export async function payInvoice(userId: string, cardId: string, month: string, 
     await lockCard(tx, cardId);
     const c = await tx.account.findUniqueOrThrow({ where: { id: cardId } });
     const entries = (await entriesByCard(tx, [cardId])).get(cardId)!;
+    if (month > cycleOf(todayLocal(), terms(c))) throw new AppError('Essa fatura ainda não existe.', 422, 'INVOICE_IN_FUTURE');
     const [invoice] = invoicesOf(c, entries, { from: month, to: month });
     const max = Prisma.Decimal.min(invoice.amountDue, Prisma.Decimal.max(0, cardDebt(initialDebt(c), entries)));
     if (max.lt(input.amount)) throw new AppError(`O pagamento passa do que falta pagar (R$ ${max.toNumber().toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`, 422, 'PAYMENT_EXCEEDS_DUE');

@@ -46,10 +46,11 @@ export function buildInvoices(card: CardTerms & { initialDebt: Money; firstMonth
     if (e.kind === 'CARD_PAYMENT') add(payments, e.invoiceMonth ?? cycleOf(e.date, card), D(e.amount));
     else add(purchases, cycleOf(e.date, card), e.kind === 'EXPENSE' ? D(e.amount) : D(e.amount).neg());
   }
-  const active = [card.firstMonth, ...purchases.keys(), ...payments.keys()].sort();
+  const open = cycleOf(today, card);
+  const active = [card.firstMonth, ...purchases.keys(), ...[...payments.keys()].filter((m) => m <= open)].sort(); // payments past the open month never stretch the default range
   const first = active[0];
   const from = range.from ?? first;
-  const to = range.to ?? [active[active.length - 1], cycleOf(today, card), from].sort()[2];
+  const to = range.to ?? [active[active.length - 1], open, from].sort()[2];
   const last = [active[active.length - 1], to].sort()[1];
 
   const chain: { month: string; previous: Prisma.Decimal; purchases: Prisma.Decimal; payments: Prisma.Decimal; left: Prisma.Decimal }[] = [];
