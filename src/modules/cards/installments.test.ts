@@ -74,6 +74,6 @@ describe('installments', () => {
     expect((await call('POST', '/transactions', { cardId: c.id, kind: 'INCOME', amount: '10', date: '2026-12-01', description: 'x', installments: 2 })).statusCode).toBe(400);
     const t = (await buy(c.id, '2026-12-01', '10', 2)).json();
     expect((await call('PATCH', `/transactions/${t.id}`, { date: '2026-12-02' })).statusCode).toBe(409);
-    expect((await call('PATCH', `/transactions/${t.id}`, { description: 'Notebook Dell', amount: '6' })).json()).toMatchObject({ description: 'Notebook Dell', amount: '6.00' });
+    expect((await call('PATCH', `/transactions/${t.id}`, { cardId: c.id, date: t.date, kind: 'EXPENSE', description: 'Notebook Dell', amount: '6' })).json()).toMatchObject({ description: 'Notebook Dell', amount: '6.00' });
   });
 });

@@ -124,7 +124,8 @@ export async function updateTransaction(userId: string, id: string, input: z.inf
     if ((input.accountId ?? cur.accountId) === (input.toAccountId ?? cur.toAccountId)) throw new BadRequestError('Origem e destino devem ser contas diferentes');
     if (input.toAccountId && input.toAccountId !== cur.toAccountId) await usableAccount(userId, input.toAccountId);
   } else if (input.toAccountId) throw new BadRequestError('Só para transferência');
-  if (cur.installmentGroupId && (input.date || input.cardId || input.accountId || input.kind)) {
+  const moved = (input.date && input.date !== fromDbDate(cur.date)) || (input.cardId && input.cardId !== cur.accountId) || input.accountId || (input.kind && input.kind !== cur.kind);
+  if (cur.installmentGroupId && moved) {
     throw new AppError('Parcela só muda valor, descrição, categoria e nota', 409, 'EDIT_INSTALLMENT');
   }
   if (input.accountId && input.accountId !== cur.accountId) await usableAccount(userId, input.accountId);
