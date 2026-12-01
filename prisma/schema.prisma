@@ -328,6 +328,7 @@ model UserSettings {
   userId      String   @id @map("user_id") @db.Uuid
   spainDate   DateTime @map("spain_date") @db.Date
   goalsSeeded Boolean  @default(false) @map("goals_seeded")
+  minMonthlyContribution Decimal? @map("min_monthly_contribution") @db.Decimal(14, 2)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -431,6 +432,7 @@ model BtcEntry {
   userId    String   @map("user_id") @db.Uuid
   date      DateTime @db.Date
   sats      BigInt
+  brlPaid   Decimal? @map("brl_paid") @db.Decimal(14, 2)
   note      String?
   createdAt DateTime @default(now()) @map("created_at")
 
