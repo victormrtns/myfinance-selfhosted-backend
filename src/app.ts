@@ -18,6 +18,7 @@ import { transactionRoutes } from './modules/transactions/transactions.routes.js
 import { cardRoutes } from './modules/cards/cards.routes.js';
 import { quoteRoutes } from './modules/quotes/quotes.routes.js';
 import { btcRoutes } from './modules/btc/btc.routes.js';
+import { contributionRoutes } from './modules/contributions/contributions.routes.js';
 import { trainingRoutes } from './modules/training/training.routes.js';
 import { achievementHooks, achievementRoutes } from './modules/achievements/achievements.routes.js';
 
@@ -58,6 +59,7 @@ export async function buildApp(deps: { verifyIdToken?: VerifyIdToken } = {}): Pr
   await app.register(cardRoutes);
   await app.register(quoteRoutes);
   await app.register(btcRoutes);
+  await app.register(contributionRoutes);
   await app.register(trainingRoutes);
   await app.register(achievementRoutes);
   return app;
