@@ -76,4 +76,23 @@ describe('AwesomeAPI 429 (shared Vercel IPs)', () => {
       expect((await getQuote('EUR-BRL', NOW)).bid).toBe('6.056300');
     } finally { spy.mockRestore(); }
   });
+
+  it('EUR history falls back to Frankfurter; BTC history does not', async () => {
+    setQuoteFetcher();
+    const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+    const urls: string[] = [];
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u) => {
+      const url = String(u);
+      urls.push(url);
+      if (url.includes('awesomeapi')) return json({ status: 429, code: 'QuotaExceeded' }, 429);
+      if (url.includes('frankfurter')) return json({ base: 'EUR', rates: { '2026-12-04': { BRL: 6.01 }, '2026-12-07': { BRL: 6.07 } } });
+      return json({}, 500);
+    });
+    try {
+      expect(await getQuoteOn('EUR-BRL', '2026-12-06', NOW)).toMatchObject({ bid: '6.010000', date: '2026-12-04', stale: false }); // Sunday → Friday
+      expect(urls.find((x) => x.includes('frankfurter'))).toMatch(/\/v1\/\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}\?base=EUR&symbols=BRL$/);
+      await expect(getQuoteOn('BTC-BRL', '2026-12-06', NOW)).rejects.toMatchObject({ code: 'QUOTE_UNAVAILABLE' });
+      expect(urls.filter((x) => x.includes('frankfurter'))).toHaveLength(1);
+    } finally { spy.mockRestore(); }
+  });
 });

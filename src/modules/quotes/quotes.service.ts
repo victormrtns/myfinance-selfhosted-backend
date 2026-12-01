@@ -1,7 +1,7 @@
 import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/errors/index.js';
-import { fromDbDate, toDbDate, todayLocal } from '../../shared/dates.js';
+import { addDays, fromDbDate, toDbDate, todayLocal } from '../../shared/dates.js';
 
 export const PAIRS = ['EUR-BRL', 'BTC-BRL'] as const;
 export type Pair = (typeof PAIRS)[number];
@@ -38,9 +38,16 @@ const awesomeApi: QuoteFetcher = {
     return Object.fromEntries(out.flat());
   },
   async daily(pair, days) {
-    const body = (await getJson(`${BASE}/daily/${pair}/${days}`)) as { bid: string; timestamp: string }[];
-    return body.map((q) => ({ date: todayLocal(new Date(Number(q.timestamp) * 1000)), bid: Number(q.bid) }))
-      .filter((q) => Number.isFinite(q.bid) && q.bid > 0);
+    try {
+      const body = (await getJson(`${BASE}/daily/${pair}/${days}`)) as { bid: string; timestamp: string }[];
+      return body.map((q) => ({ date: todayLocal(new Date(Number(q.timestamp) * 1000)), bid: Number(q.bid) })).filter((q) => valid(q.bid));
+    } catch (e) {
+      if (pair !== 'EUR-BRL') throw e; // BTC keeps the old behaviour: no history backup
+      console.warn(`quotes: AwesomeAPI history failed, using Frankfurter: ${(e as Error)?.message ?? e}`);
+      const to = todayLocal();
+      const body = (await getJson(`https://api.frankfurter.dev/v1/${addDays(to, -days)}..${to}?base=EUR&symbols=BRL`)) as { rates: Record<string, { BRL: number }> };
+      return Object.entries(body.rates).map(([date, r]) => ({ date, bid: Number(r.BRL) })).filter((q) => valid(q.bid)).reverse(); // newest first, like AwesomeAPI
+    }
   },
 };
 
