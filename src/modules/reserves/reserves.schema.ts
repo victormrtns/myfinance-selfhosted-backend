@@ -7,6 +7,7 @@ export const createMoveSchema = z.object({
   kind: z.enum(['DEPOSIT', 'WITHDRAW']),
   amount: money,
   note: z.string().trim().max(300).nullable().optional(),
+  accountId: z.string().uuid().nullable().optional(),
 });
 export const reserveParam = z.object({ id: z.string().uuid() });
 export const moveParam = z.object({ id: z.string().uuid(), moveId: z.string().uuid() });
