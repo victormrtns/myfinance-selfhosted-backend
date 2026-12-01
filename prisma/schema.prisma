@@ -25,6 +25,7 @@ model User {
   accounts     Account[]
   categories   Category[]
   transactions Transaction[]
+  btcEntries   BtcEntry[]
 
   @@map("users")
 }
@@ -402,4 +403,30 @@ model Transaction {
   @@index([accountId])
   @@index([cardId])
   @@map("transactions")
+}
+
+// Q-01: daily FX/BTC quotes cache (global, not per user). Today's row is refreshed in place.
+model Quote {
+  pair      String
+  date      DateTime @db.Date
+  bid       Decimal  @db.Decimal(18, 6)
+  fetchedAt DateTime @default(now()) @map("fetched_at")
+
+  @@id([pair, date])
+  @@map("quotes")
+}
+
+// BTC-01: sats ledger; negative = sale / transfer out
+model BtcEntry {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  date      DateTime @db.Date
+  sats      BigInt
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+  @@map("btc_entries")
 }
