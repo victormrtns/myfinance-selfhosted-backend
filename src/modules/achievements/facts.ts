@@ -9,6 +9,8 @@ import { toSpec } from '../goals/goals.service.js';
 import { getQuoteOn } from '../quotes/quotes.service.js';
 import { eurRate } from '../reserves/balance.js';
 import { fxSummary } from '../reserves/fx.js';
+import { bestBudgetStreak, closedMonths } from '../budget/budget.js';
+import { loadBudgetData } from '../budget/budget.service.js';
 import type { Facts } from './rules.js';
 
 const FIXED: GoalKind[] = ['SPAIN_RESERVE', 'BTC_SATS', 'TRAINING_JIU', 'TRAINING_GYM', 'WEIGHT'];
@@ -62,7 +64,7 @@ export function dietDays(
 }
 
 /**
- * The user's snapshot: eleven small queries in parallel, everything else in memory (no query per goal, month or medal).
+ * The user's snapshot: fourteen small queries in parallel, everything else in memory (no query per goal, month or medal).
  * `fresh` (GETs only) may go to the network for today's quote and the quote history, capped at NETWORK_MS each;
  * without it only the `quotes` cache is read, so a write never waits on the network.
  */
@@ -70,7 +72,7 @@ export async function loadFacts(userId: string, opts: { fresh?: boolean } = {}, 
   const day = <T extends { date: Date }>(r: T) => ({ ...r, date: fromDbDate(r.date) });
   const quoteRows = async () => (await prisma.quote.findMany({ where: { pair: 'EUR-BRL' }, orderBy: { date: 'asc' }, select: { date: true, bid: true } }))
     .map((q) => ({ date: fromDbDate(q.date), bid: q.bid.toNumber() })); // ponytail: one row per day, read whole; add a date floor if it ever gets big
-  const [goals, settings, moveRows, btcRows, sessionRows, mealRows, checkInRows, weighInRows, diet, entryRows, cachedQuotes] = await Promise.all([
+  const [goals, settings, moveRows, btcRows, sessionRows, mealRows, checkInRows, weighInRows, diet, entryRows, cachedQuotes, budgetData, loggedDays] = await Promise.all([
     prisma.goal.findMany({ where: { userId } }),
     prisma.userSettings.findUnique({ where: { userId } }),
     prisma.reserveMove.findMany({
@@ -87,6 +89,8 @@ export async function loadFacts(userId: string, opts: { fresh?: boolean } = {}, 
       where: { goal: { userId, kind: 'CUSTOM' } }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }], select: { goalId: true, date: true, value: true },
     }),
     quoteRows(),
+    loadBudgetData(userId),
+    prisma.transaction.findMany({ where: { userId }, select: { date: true }, distinct: ['date'] }),
   ]);
   const moves = moveRows.map(day), btc = btcRows.map(day), sessions = sessionRows.map(day), checkIns = checkInRows.map(day);
   const entries = entryRows.map(day);
@@ -167,6 +171,8 @@ export async function loadFacts(userId: string, opts: { fresh?: boolean } = {}, 
   for (const d of days) if (dayQualifies(d, margin)) inByMonth.set(monthKey(d.date), (inByMonth.get(monthKey(d.date)) ?? 0) + 1);
   const monthPcts = [...inByMonth].map(([m, n]) => Math.floor((100 * n) / Number(lastDayOfMonth(m).slice(8))));
 
+  const budgetMonths = closedMonths(budgetData.defs, budgetData.expenses, today);
+
   const fats = checkIns.flatMap((c) => (c.bodyFatPct === null ? [] : [c.bodyFatPct]));
   const buyMonths = (rows: { date: string }[]) => new Set(rows.map((r) => monthKey(r.date))).size;
   const btcBuys = btc.filter((e) => e.sats > 0n);
@@ -197,6 +203,10 @@ export async function loadFacts(userId: string, opts: { fresh?: boolean } = {}, 
       reached: FIXED.filter((k) => { const g = goalOf(k); return g && reached(g); }).length,
       completeMonths: bestRun(months.map((m) => m.all)),
       daysToSpain: settings ? Math.round((settings.spainDate.getTime() - toDbDate(today).getTime()) / 86_400_000) : null,
+    },
+    budget: {
+      bestStreak: bestBudgetStreak(budgetMonths), under10: budgetMonths.some((m) => m.under10),
+      noOver: budgetMonths.some((m) => m.noOver), loggedDays: loggedDays.length,
     },
   };
 }

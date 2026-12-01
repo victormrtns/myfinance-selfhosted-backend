@@ -11,6 +11,9 @@ export type Facts = {
   body: { startKg: number | null; minKg: number | null; targetKg: number; fatLostPts: number; checkInThisMonth: boolean };
   /** `reached` = fixed goals at target (0-5); `completeMonths` = longest run of closed months with every goal on pace. */
   goals: { configured: boolean; reached: number; completeMonths: number; daysToSpain: number | null };
+  /** Closed months only: `bestStreak` = longest run within the overall cap; `under10`/`noOver` = some month did it.
+   *  `loggedDays` = days with at least one transaction of any kind. */
+  budget: { bestStreak: number; under10: boolean; noOver: boolean; loggedDays: number };
 };
 
 export type RuleResult = { unlocked: boolean; progress?: { current: number; target: number }; available: boolean };
@@ -19,9 +22,6 @@ type Rule = (f: Facts) => RuleResult;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const reach = (current: number, target: number): RuleResult => ({ unlocked: current >= target, progress: { current, target }, available: true });
 const flag = (unlocked: boolean): RuleResult => ({ unlocked, available: true });
-/** No data source yet (budget = FIN-03): shown as "em breve". */
-const soon: Rule = () => ({ unlocked: false, available: false });
-
 /** The best streak ever unlocks; the bar shows the streak running now. */
 const dietStreak = (days: number): Rule => (f) =>
   ({ unlocked: f.diet.record >= days, progress: { current: Math.min(f.diet.streak, days), target: days }, available: true });
@@ -82,12 +82,12 @@ export const RULES: Record<string, Rule> = {
   'corpo-mais-seco': (f) => reach(f.body.fatLostPts, 2),
   'corpo-consulta-em-dia': (f) => flag(f.body.checkInThisMonth),
 
-  'orcamento-mes-no-azul': soon,
-  'orcamento-trimestre-no-azul': soon,
-  'orcamento-semestre-no-azul': soon,
-  'orcamento-gastou-menos': soon,
-  'orcamento-sem-estouro': soon,
-  'orcamento-tudo-registrado': soon,
+  'orcamento-mes-no-azul': (f) => reach(f.budget.bestStreak, 1),
+  'orcamento-trimestre-no-azul': (f) => reach(f.budget.bestStreak, 3),
+  'orcamento-semestre-no-azul': (f) => reach(f.budget.bestStreak, 6),
+  'orcamento-gastou-menos': (f) => flag(f.budget.under10),
+  'orcamento-sem-estouro': (f) => flag(f.budget.noOver),
+  'orcamento-tudo-registrado': (f) => reach(f.budget.loggedDays, 30),
 
   'especiais-mes-completo': (f) => flag(f.goals.completeMonths >= 1),
   'especiais-trinca': (f) => reach(f.goals.completeMonths, 3),

@@ -296,4 +296,17 @@ describe('stress', () => {
     const intoA = rows.reduce((s, t) => (t.toAccountId === a.id ? s.plus(t.amount) : s.minus(t.amount)), new Prisma.Decimal(1000));
     expect(bal(a.id).toFixed(2)).toBe(intoA.toFixed(2));
   });
+
+  it('concurrent budget PUTs on one month leave exactly one complete version', async () => {
+    const cats = (await req('GET', '/categories?kind=EXPENSE')).json() as { id: string }[];
+    const res = await pool(20, 20, (i) => req('PUT', '/budget/2026-12', {
+      limit: `${1000 + i}`, lines: cats.slice(0, (i % cats.length) + 1).map((c) => ({ categoryId: c.id, amount: `${i + 1}` })),
+    }));
+    expect(res.map((r) => r.statusCode).filter((c) => c !== 200)).toEqual([]);
+    const [month] = await prisma.budgetMonth.findMany();
+    const lines = await prisma.budgetLine.findMany();
+    const i = Number(month.limit) - 1000; // the last writer wins whole: its cap and all of its lines, nothing mixed
+    expect(lines).toHaveLength((i % cats.length) + 1);
+    expect(lines.every((l) => l.amount.toFixed(0) === `${i + 1}`)).toBe(true);
+  });
 });

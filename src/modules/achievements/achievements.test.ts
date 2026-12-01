@@ -30,7 +30,7 @@ const goalOf = async (kind: string) => (await get('/goals')).goals.find((g: { ki
 const userId = async () => (await prisma.user.findFirstOrThrow()).id;
 
 describe('GET /achievements', () => {
-  it('lists the 54 medals in catalog order; a new user only has "Bem-vindo", and budget is "em breve"', async () => {
+  it('lists the 54 medals in catalog order; a new user only has "Bem-vindo", and every medal is available', async () => {
     const res = await send('GET', '/achievements');
     expect(res.statusCode).toBe(200);
     const list = res.json();
@@ -38,9 +38,7 @@ describe('GET /achievements', () => {
     expect(Object.keys(list[0])).toEqual(['code', 'group', 'tier', 'glyph', 'name', 'rule', 'unlockedAt', 'seenAt', 'progress', 'available']);
     expect(list[0]).toMatchObject({ code: 'espanha-primeiro-tijolo', group: 'Rumo à Espanha', tier: 'BRONZE', glyph: '1º', name: 'Primeiro tijolo', unlockedAt: null, seenAt: null, progress: { current: 0, target: 1 }, available: true });
     expect(list.filter((m: Medal) => m.unlockedAt).map((m: Medal) => m.code)).toEqual(['especiais-bem-vindo']);
-    const soon = list.filter((m: Medal) => !m.available);
-    expect(soon.map((m: Medal) => m.code)).toEqual(CATALOG.filter((m) => m.group === 'Orçamento').map((m) => m.code));
-    expect(soon.every((m: Medal) => m.unlockedAt === null && m.progress === null)).toBe(true);
+    expect(list.filter((m: Medal) => !m.available)).toEqual([]);
   });
   it('needs auth', async () => {
     expect((await app.inject({ method: 'GET', url: '/achievements' })).statusCode).toBe(401);

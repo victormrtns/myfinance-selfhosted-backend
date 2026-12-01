@@ -20,6 +20,7 @@ import { quoteRoutes } from './modules/quotes/quotes.routes.js';
 import { btcRoutes } from './modules/btc/btc.routes.js';
 import { contributionRoutes } from './modules/contributions/contributions.routes.js';
 import { trainingRoutes } from './modules/training/training.routes.js';
+import { budgetRoutes } from './modules/budget/budget.routes.js';
 import { achievementHooks, achievementRoutes } from './modules/achievements/achievements.routes.js';
 
 export const API_VERSION = '2027.1';
@@ -61,6 +62,7 @@ export async function buildApp(deps: { verifyIdToken?: VerifyIdToken } = {}): Pr
   await app.register(btcRoutes);
   await app.register(contributionRoutes);
   await app.register(trainingRoutes);
+  await app.register(budgetRoutes);
   await app.register(achievementRoutes);
   return app;
 }

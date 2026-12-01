@@ -11,6 +11,7 @@ const zero = (): Facts => ({
   diet: { streak: 0, record: 0, bestMonthPct: 0 },
   body: { startKg: null, minKg: null, targetKg: 77, fatLostPts: 0, checkInThisMonth: false },
   goals: { configured: false, reached: 0, completeMonths: 0, daysToSpain: null },
+  budget: { bestStreak: 0, under10: false, noOver: false, loggedDays: 0 },
 });
 type Patch = { [K in keyof Facts]?: Partial<Facts[K]> };
 const facts = (p: Patch): Facts => {
@@ -41,10 +42,10 @@ describe('catalog', () => {
     expect([...groups.values()]).toEqual(Array(9).fill(6));
     expect(Object.keys(RULES).sort()).toEqual(CATALOG.map((m) => m.code).sort());
   });
-  it('with no data nothing is unlocked, and only the six budget medals are unavailable', () => {
+  it('with no data nothing is unlocked, and every medal is available', () => {
     const results = CATALOG.map((m) => ({ code: m.code, ...RULES[m.code](zero()) }));
     expect(results.filter((r) => r.unlocked)).toEqual([]);
-    expect(results.filter((r) => !r.available).map((r) => r.code)).toEqual(CATALOG.filter((m) => m.group === 'Orçamento').map((m) => m.code));
+    expect(results.filter((r) => !r.available)).toEqual([]);
   });
 });
 
@@ -113,12 +114,14 @@ table('especiais', [
   ['especiais-bem-vindo', { goals: { configured: false } }, { goals: { configured: true } }],
 ]);
 
-describe('orcamento', () => {
-  it('stays unavailable whatever the facts (FIN-03 does not exist yet)', () => {
-    const rich = facts({ reserve: { valueBrl: 1e9, deposits: 99 }, goals: { reached: 5, configured: true, completeMonths: 12 } });
-    for (const m of CATALOG.filter((x) => x.group === 'Orçamento')) expect(RULES[m.code](rich)).toEqual({ unlocked: false, available: false });
-  });
-});
+table('orcamento', [
+  ['orcamento-mes-no-azul', { budget: { bestStreak: 0 } }, { budget: { bestStreak: 1 } }],
+  ['orcamento-trimestre-no-azul', { budget: { bestStreak: 2 } }, { budget: { bestStreak: 3 } }],
+  ['orcamento-semestre-no-azul', { budget: { bestStreak: 5 } }, { budget: { bestStreak: 6 } }],
+  ['orcamento-gastou-menos', { budget: { under10: false } }, { budget: { under10: true } }],
+  ['orcamento-sem-estouro', { budget: { noOver: false } }, { budget: { noOver: true } }],
+  ['orcamento-tudo-registrado', { budget: { loggedDays: 29 } }, { budget: { loggedDays: 30 } }],
+]);
 
 describe('progress', () => {
   it('reports current/target for countable medals', () => {
