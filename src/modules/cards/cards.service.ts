@@ -110,7 +110,7 @@ export async function payInvoice(userId: string, cardId: string, month: string, 
     const entries = (await entriesByCard(tx, [cardId])).get(cardId)!;
     const [invoice] = invoicesOf(c, entries, { from: month, to: month });
     const max = Prisma.Decimal.min(invoice.amountDue, Prisma.Decimal.max(0, cardDebt(initialDebt(c), entries)));
-    if (max.lt(input.amount)) throw new AppError(`O pagamento passa do que falta pagar (${max.toFixed(2)})`, 422, 'PAYMENT_EXCEEDS_DUE');
+    if (max.lt(input.amount)) throw new AppError(`O pagamento passa do que falta pagar (R$ ${max.toNumber().toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`, 422, 'PAYMENT_EXCEEDS_DUE');
     const t = await tx.transaction.create({
       data: {
         userId, accountId: input.fromAccountId, cardId, invoiceMonth: month, kind: 'CARD_PAYMENT', amount: input.amount,
