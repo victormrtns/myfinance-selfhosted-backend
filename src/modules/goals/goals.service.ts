@@ -2,7 +2,7 @@ import type { Goal, GoalEntry, GoalKind } from '../../generated/prisma/client.js
 import { prisma } from '../../shared/db/prisma.js';
 import { BadRequestError, NotFoundError } from '../../shared/errors/index.js';
 import { fromDbDate, monthKey, toDbDate, todayLocal } from '../../shared/dates.js';
-import { balanceTowardGoal } from '../reserves/balance.js';
+import { goalReserveValue } from '../reserves/balance.js';
 import { loadWeightSeries } from '../body/weigh-ins.service.js';
 import { totalSats } from '../btc/btc.service.js';
 import { countSessions } from '../training/training.service.js';
@@ -59,7 +59,7 @@ const toEntryDto = (e: GoalEntry) => ({ id: e.id, date: fromDbDate(e.date), valu
 async function currentValue(userId: string, g: Goal, day: string): Promise<number | null> {
   switch (g.kind) {
     case 'SPAIN_RESERVE':
-      return (await balanceTowardGoal(g.id, day)).toNumber();
+      return (await goalReserveValue(prisma, g.id, day)).total.toNumber();
     case 'WEIGHT': {
       return (await loadWeightSeries(userId, day)).at(-1)?.weightKg ?? null;
     }
@@ -77,10 +77,23 @@ async function currentValue(userId: string, g: Goal, day: string): Promise<numbe
   }
 }
 
+/** Spain goal: BRL reserves + EUR reserves × today's quote, with the parts (stale = euros left out or valued at an old quote). */
+async function spainParts(g: Goal, today: string) {
+  const v = await goalReserveValue(prisma, g.id, today);
+  return {
+    current: v.total.toNumber(),
+    reserve: { brl: v.brl.toFixed(2), eur: v.eur.toFixed(2), eurRate: v.rate?.toFixed(6) ?? null, eurInBrl: v.rate ? v.eur.times(v.rate).toFixed(2) : null, stale: v.stale },
+  };
+}
+
 async function goalView(userId: string, g: Goal, today: string) {
   const spec = toSpec(g);
-  const current = await currentValue(userId, g, today);
-  return { id: g.id, title: g.title, unit: g.unit, aggregation: g.aggregation, ...spec, ...evaluate(spec, current ?? spec.startValue, today), current };
+  const spain = g.kind === 'SPAIN_RESERVE' ? await spainParts(g, today) : null;
+  const current = spain ? spain.current : await currentValue(userId, g, today);
+  return {
+    id: g.id, title: g.title, unit: g.unit, aggregation: g.aggregation, ...spec, ...evaluate(spec, current ?? spec.startValue, today), current,
+    ...(spain && { reserve: spain.reserve }),
+  };
 }
 
 export async function listGoals(userId: string) {

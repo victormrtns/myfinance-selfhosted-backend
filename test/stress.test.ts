@@ -2,10 +2,13 @@ import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { buildTestApp, authHeader, resetDb } from './helpers.js';
 import { prisma } from '../src/shared/db/prisma.js';
 import { Prisma } from '../src/generated/prisma/client.js';
+import { setQuoteFetcher } from '../src/modules/quotes/quotes.service.js';
 
 // Local stress/concurrency checks. Bounds are loose on purpose: they catch races, not slow laptops.
 const app = await buildTestApp();
-afterAll(() => app.close());
+afterAll(() => { setQuoteFetcher(); return app.close(); });
+// No network in stress runs: euro buys value the goal at a fixed quote.
+setQuoteFetcher({ latest: async (pairs) => Object.fromEntries(pairs.map((p) => [p, p === 'EUR-BRL' ? 6.2 : 600000])), daily: async () => [] });
 beforeEach(resetDb);
 
 const h = authHeader();
@@ -27,7 +30,7 @@ async function pool<T>(n: number, limit: number, fn: (i: number) => Promise<T>):
 
 const persistedBalance = async (reserveId: string) => {
   const moves = await prisma.reserveMove.findMany({ where: { reserveId } });
-  return moves.reduce((s, m) => (m.kind === 'DEPOSIT' ? s.plus(m.amount) : s.minus(m.amount)), new Prisma.Decimal(0));
+  return moves.reduce((s, m) => (m.kind === 'WITHDRAW' ? s.minus(m.amount) : s.plus(m.amount)), new Prisma.Decimal(0));
 };
 
 describe('stress', () => {
@@ -173,6 +176,52 @@ describe('stress', () => {
     expect(res.filter((r) => r.statusCode !== 200 && r.statusCode !== 201).map((r) => r.body)).toEqual([]);
     expect(res.filter((r) => r.statusCode === 201)).toHaveLength(1);
     expect(await prisma.trainingSession.count()).toBe(1);
+  });
+
+  it('euro buys from the BRL reserve racing BRL withdrawals never leave it negative; deletes keep FX_BUY↔WITHDRAW 1:1', async () => {
+    const { id: brlId } = await spain();
+    const eurId = (await req('POST', '/reserves/eur')).json().id;
+    await req('POST', `/reserves/${brlId}/moves`, { date: '2026-12-01', kind: 'DEPOSIT', amount: '1800' });
+    // 25 buys of R$ 60 and 25 withdrawals of R$ 40 (interleaved) = R$ 2500 against R$ 1800: not all can fit.
+    const res = await Promise.all(Array.from({ length: 50 }, (_, i) => (i % 2
+      ? req('POST', `/reserves/${brlId}/moves`, { date: '2026-12-02', kind: 'WITHDRAW', amount: '40' })
+      : req('POST', `/reserves/${eurId}/fx-buy`, { date: '2026-12-02', eurAmount: '10', brlAmount: '60', source: 'BRL_RESERVE', fromReserveId: brlId }))));
+    const codes = res.map((r) => r.statusCode);
+    expect(codes.filter((c) => c !== 201 && c !== 422)).toEqual([]);
+    const buys = res.filter((r, i) => i % 2 === 0 && r.statusCode === 201).map((r) => r.json());
+    const wds = codes.filter((c, i) => i % 2 === 1 && c === 201).length;
+    const balance = await persistedBalance(brlId);
+    expect(balance.gte(0)).toBe(true);
+    expect(buys.length).toBeGreaterThan(0);
+    expect(codes).toContain(422);
+    expect(balance.toFixed(2)).toBe(new Prisma.Decimal(1800).minus(buys.length * 60).minus(wds * 40).toFixed(2));
+    expect((await persistedBalance(eurId)).toFixed(2)).toBe(new Prisma.Decimal(buys.length * 10).toFixed(2));
+
+    const pairs = async () => {
+      const fx = await prisma.reserveMove.findMany({ where: { reserveId: eurId, kind: 'FX_BUY' } });
+      const paired = await prisma.reserveMove.findMany({ where: { reserveId: brlId, pairedBy: { isNot: null } } });
+      expect(fx.every((m) => m.pairedMoveId && paired.some((w) => w.id === m.pairedMoveId))).toBe(true);
+      expect(paired).toHaveLength(fx.length);
+      expect(await prisma.reserveMove.count({ where: { reserveId: brlId, note: 'Compra de euro' } })).toBe(fx.length);
+      return fx.length;
+    };
+    expect(await pairs()).toBe(buys.length);
+    // Each buy deleted twice in parallel, its WITHDRAW attacked directly too, while new buys keep coming.
+    const half = buys.slice(0, Math.ceil(buys.length / 2));
+    const del = await Promise.all([
+      ...half.flatMap((b) => [
+        req('DELETE', `/reserves/${eurId}/moves/${b.id}`), req('DELETE', `/reserves/${eurId}/moves/${b.id}`),
+        req('DELETE', `/reserves/${brlId}/moves/${b.pairedMoveId}`),
+      ]),
+      ...Array.from({ length: 5 }, () => req('POST', `/reserves/${eurId}/fx-buy`, { date: '2026-12-03', eurAmount: '1', brlAmount: '6', source: 'BRL_RESERVE', fromReserveId: brlId })),
+    ]);
+    const dc = del.map((r) => r.statusCode);
+    expect(dc.filter((c) => ![201, 204, 404, 409, 422].includes(c))).toEqual([]);
+    expect(dc.filter((c) => c === 204).length).toBe(half.length); // exactly one delete per buy wins
+    const left = await pairs();
+    expect(left).toBe(buys.length - half.length + dc.filter((c) => c === 201).length);
+    expect((await persistedBalance(brlId)).gte(0)).toBe(true);
+    console.log(`[stress i] buys=${buys.length}/25 withdrawals=${wds}/25 deleted=${half.length} pairs left=${left}`);
   });
 
   it('throughput: 500 mixed requests with bounded concurrency', async () => {
