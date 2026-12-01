@@ -9,12 +9,18 @@ const DEFAULTS = {
   INCOME: ['Salário', 'Freela', 'Rendimentos', 'Outros'],
 } as const;
 
+// Distinct colours that read on a light background; incomes are greens/teals.
+const PALETTE = {
+  EXPENSE: ['#A50F25', '#D97706', '#2563EB', '#7C3AED', '#DB2777', '#0891B2', '#EA580C', '#475569', '#65A30D', '#9333EA'],
+  INCOME: ['#059669', '#0D9488', '#15803D', '#0F766E'],
+} as const;
+
 const toDto = (c: Category) => ({ id: c.id, name: c.name, kind: c.kind, color: c.color, archived: c.archived });
 
 /** Seeds the defaults while the user has no category at all (categories are archived, never deleted). */
 async function ensureCategories(userId: string) {
   if (await prisma.category.count({ where: { userId } })) return;
-  const data = Object.entries(DEFAULTS).flatMap(([kind, names]) => names.map((name) => ({ userId, kind: kind as 'INCOME' | 'EXPENSE', name })));
+  const data = Object.entries(DEFAULTS).flatMap(([kind, names]) => names.map((name, i) => ({ userId, kind: kind as 'INCOME' | 'EXPENSE', name, color: PALETTE[kind as 'INCOME' | 'EXPENSE'][i] })));
   await prisma.category.createMany({ data, skipDuplicates: true }); // parallel first reads collide on the unique key
 }
 

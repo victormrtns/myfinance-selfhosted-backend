@@ -43,6 +43,19 @@ describe('transactions', () => {
     expect(r.json().error.code).toBe('ACCOUNT_ARCHIVED');
   });
 
+  it('refuses an archived category on POST and PATCH', async () => {
+    const acc = await account();
+    const cat = await category('EXPENSE', 'Mercado');
+    const t = (await post({ accountId: acc.id, kind: 'EXPENSE', amount: '1', date: '2026-12-01', description: 'x' })).json();
+    await app.inject({ method: 'PATCH', url: `/categories/${cat.id}`, headers: h, payload: { archived: true } });
+    const r = await post({ accountId: acc.id, kind: 'EXPENSE', amount: '1', date: '2026-12-01', description: 'x', categoryId: cat.id });
+    expect(r.statusCode).toBe(409);
+    expect(r.json().error.code).toBe('CATEGORY_ARCHIVED');
+    const p = await app.inject({ method: 'PATCH', url: `/transactions/${t.id}`, headers: h, payload: { categoryId: cat.id } });
+    expect(p.statusCode).toBe(409);
+    expect(p.json().error.code).toBe('CATEGORY_ARCHIVED');
+  });
+
   it('validates input', async () => {
     const acc = await account();
     const base = { accountId: acc.id, kind: 'EXPENSE', amount: '1', date: '2026-12-01', description: 'x' };

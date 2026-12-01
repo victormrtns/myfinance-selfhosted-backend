@@ -32,10 +32,11 @@ async function getTx(userId: string, id: string) {
   return t;
 }
 
-async function assertCategory(userId: string, categoryId: string | null | undefined, kind: string) {
-  if (categoryId && (await getCategory(userId, categoryId)).kind !== kind) {
-    throw new BadRequestError('A categoria não é do mesmo tipo do lançamento');
-  }
+async function assertCategory(userId: string, categoryId: string | null | undefined, kind: string, checkArchived = true) {
+  if (!categoryId) return;
+  const c = await getCategory(userId, categoryId);
+  if (checkArchived && c.archived) throw new AppError('Categoria arquivada', 409, 'CATEGORY_ARCHIVED');
+  if (c.kind !== kind) throw new BadRequestError('A categoria não é do mesmo tipo do lançamento');
 }
 
 export async function listTransactions(userId: string, q: z.infer<typeof listTxQuery>) {
@@ -71,7 +72,7 @@ export async function updateTransaction(userId: string, id: string, input: z.inf
   const cur = await getTx(userId, id);
   if (cur.kind === 'RESERVE') throw new AppError('Edite pela reserva: apague e lance de novo', 409, 'EDIT_IN_RESERVE');
   if (input.accountId && input.accountId !== cur.accountId) await usableAccount(userId, input.accountId);
-  await assertCategory(userId, input.categoryId !== undefined ? input.categoryId : cur.categoryId, input.kind ?? cur.kind);
+  await assertCategory(userId, input.categoryId !== undefined ? input.categoryId : cur.categoryId, input.kind ?? cur.kind, input.categoryId != null && input.categoryId !== cur.categoryId); // keep editing old rows of a since-archived category
   const { date, ...rest } = input;
   const t = await prisma.transaction.update({ where: { id }, data: { ...rest, ...(date && { date: toDbDate(date) }) }, include });
   return toDto(t);
