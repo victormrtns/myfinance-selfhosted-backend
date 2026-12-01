@@ -330,12 +330,14 @@ enum AccountType {
   CASH
   INVESTMENT
   OTHER
+  CREDIT_CARD
 }
 
 enum TxKind {
   INCOME
   EXPENSE
   RESERVE
+  CARD_PAYMENT
 }
 
 model Account {
@@ -346,9 +348,14 @@ model Account {
   initialBalance Decimal     @default(0) @map("initial_balance") @db.Decimal(14, 2)
   archived       Boolean     @default(false)
   createdAt      DateTime    @default(now()) @map("created_at")
+  // Only for type CREDIT_CARD (initialBalance then holds minus the initial debt)
+  closingDay     Int?        @map("closing_day")
+  dueDay         Int?        @map("due_day")
+  creditLimit    Decimal?    @map("credit_limit") @db.Decimal(14, 2)
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  transactions Transaction[]
+  transactions Transaction[] @relation("TxAccount")
+  cardPayments Transaction[] @relation("TxCard")
 
   @@index([userId])
   @@map("accounts")
@@ -381,13 +388,18 @@ model Transaction {
   note          String?
   reserveMoveId String?  @unique @map("reserve_move_id") @db.Uuid
   createdAt     DateTime @default(now()) @map("created_at")
+  // CARD_PAYMENT only: the card being paid and the invoice (YYYY-MM) it was paid on
+  cardId        String?  @map("card_id") @db.Uuid
+  invoiceMonth  String?  @map("invoice_month")
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  account     Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  account     Account      @relation("TxAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  card        Account?     @relation("TxCard", fields: [cardId], references: [id], onDelete: Restrict)
   category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   reserveMove ReserveMove? @relation(fields: [reserveMoveId], references: [id], onDelete: Cascade)
 
   @@index([userId, date])
   @@index([accountId])
+  @@index([cardId])
   @@map("transactions")
 }
