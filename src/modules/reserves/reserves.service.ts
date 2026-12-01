@@ -39,6 +39,9 @@ const otherMoves = async (tx: Prisma.TransactionClient, reserveId: string, excep
   (await tx.reserveMove.findMany({ where: { reserveId, ...(exceptId && { id: { not: exceptId } }) } }))
     .map((m) => ({ date: fromDbDate(m.date), kind: m.kind, amount: m.amount }));
 
+/** Serializes every write to one reserve: the balance check and the insert can't interleave (row lock, READ COMMITTED). */
+const lockReserve = (tx: Prisma.TransactionClient, id: string) => tx.$executeRaw`SELECT 1 FROM reserves WHERE id = ${id}::uuid FOR UPDATE`;
+
 export type MoveInput = z.infer<typeof createMoveSchema> & { description?: string };
 
 /**
@@ -49,6 +52,7 @@ export async function addMove(userId: string, reserveId: string, input: MoveInpu
   const reserve = await getReserve(userId, reserveId);
   if (input.accountId) await usableAccount(userId, input.accountId);
   return prisma.$transaction(async (tx) => {
+    await lockReserve(tx, reserveId);
     if (input.kind === 'WITHDRAW') {
       const moves = [...(await otherMoves(tx, reserveId)), { date: input.date, kind: input.kind, amount: input.amount }];
       if (goesNegativeFrom(moves, input.date)) throw negative('A reserva ficaria negativa a partir dessa data');
@@ -70,18 +74,19 @@ export async function addMove(userId: string, reserveId: string, input: MoveInpu
       : null;
     const milestone = goal && before ? crossedMilestone(before, before.plus(input.amount), goal.target) : null;
     return { ...toMoveDto(m, t?.accountId ?? null), transactionId: t?.id ?? null, milestone };
-  }, { isolationLevel: 'Serializable' });
+  });
 }
 
 /** Deleting the move also deletes its RESERVE transaction (FK cascade). */
 export async function deleteMove(userId: string, reserveId: string, moveId: string) {
   await getReserve(userId, reserveId);
   await prisma.$transaction(async (tx) => {
+    await lockReserve(tx, reserveId);
     const m = await tx.reserveMove.findFirst({ where: { id: moveId, reserveId } });
     if (!m) throw new NotFoundError('Move');
     if (m.kind === 'DEPOSIT' && goesNegativeFrom(await otherMoves(tx, reserveId, moveId), fromDbDate(m.date))) {
       throw negative('Apagar este depósito deixaria a reserva negativa');
     }
     await tx.reserveMove.delete({ where: { id: moveId } });
-  }, { isolationLevel: 'Serializable' });
+  });
 }
