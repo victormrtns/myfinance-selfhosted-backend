@@ -27,6 +27,7 @@ model User {
   transactions Transaction[]
   btcEntries   BtcEntry[]
   trainings    TrainingSession[]
+  achievements Achievement[]
 
   @@map("users")
 }
@@ -457,4 +458,17 @@ model TrainingSession {
 
   @@unique([userId, date, type])
   @@map("training_sessions")
+}
+
+// A-01: unlocked medals. The catalog and rules live in code (src/modules/achievements); a row is never deleted.
+model Achievement {
+  userId     String    @map("user_id") @db.Uuid
+  code       String
+  unlockedAt DateTime  @default(now()) @map("unlocked_at")
+  seenAt     DateTime? @map("seen_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, code])
+  @@map("achievements")
 }
