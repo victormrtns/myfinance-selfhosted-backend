@@ -21,6 +21,9 @@ model User {
   goals        Goal[]
   reserves     Reserve[]
   settings     UserSettings?
+  accounts     Account[]
+  categories   Category[]
+  transactions Transaction[]
 
   @@map("users")
 }
@@ -288,7 +291,8 @@ model ReserveMove {
   note      String?
   createdAt DateTime        @default(now()) @map("created_at")
 
-  reserve Reserve @relation(fields: [reserveId], references: [id], onDelete: Cascade)
+  reserve     Reserve      @relation(fields: [reserveId], references: [id], onDelete: Cascade)
+  transaction Transaction?
 
   @@index([reserveId, date])
   @@map("reserve_moves")
@@ -302,4 +306,72 @@ model UserSettings {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_settings")
+}
+
+enum AccountType {
+  CHECKING
+  SAVINGS
+  CASH
+  INVESTMENT
+  OTHER
+}
+
+enum TxKind {
+  INCOME
+  EXPENSE
+  RESERVE
+}
+
+model Account {
+  id             String      @id @default(uuid()) @db.Uuid
+  userId         String      @map("user_id") @db.Uuid
+  name           String
+  type           AccountType @default(CHECKING)
+  initialBalance Decimal     @default(0) @map("initial_balance") @db.Decimal(14, 2)
+  archived       Boolean     @default(false)
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Category {
+  id       String  @id @default(uuid()) @db.Uuid
+  userId   String  @map("user_id") @db.Uuid
+  name     String
+  kind     TxKind
+  color    String  @default("#A50F25")
+  archived Boolean @default(false)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([userId, kind, name])
+  @@map("categories")
+}
+
+model Transaction {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  accountId     String   @map("account_id") @db.Uuid
+  categoryId    String?  @map("category_id") @db.Uuid
+  kind          TxKind
+  amount        Decimal  @db.Decimal(14, 2)
+  date          DateTime @db.Date
+  description   String
+  note          String?
+  reserveMoveId String?  @unique @map("reserve_move_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account     Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  reserveMove ReserveMove? @relation(fields: [reserveMoveId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+  @@index([accountId])
+  @@map("transactions")
 }

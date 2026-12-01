@@ -15,7 +15,7 @@ export const botHeader = (raw: string) => ({ authorization: `Bearer ${raw}` });
 
 export async function resetDb() {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE reserve_moves, reserves, goal_entries, goals, user_settings, task_comments, tasks, sprints, automation_tokens, food_logs, diet_settings, body_check_ins RESTART IDENTITY CASCADE',
+    'TRUNCATE transactions, categories, accounts, reserve_moves, reserves, goal_entries, goals, user_settings, task_comments, tasks, sprints, automation_tokens, food_logs, diet_settings, body_check_ins RESTART IDENTITY CASCADE',
   );
   // Not TRUNCATE ... users CASCADE: that would also wipe the seeded TACO rows in `foods`.
   await prisma.food.deleteMany({ where: { source: 'CUSTOM' } });
