@@ -15,16 +15,27 @@ export type QuoteFetcher = {
 const BASE = 'https://economia.awesomeapi.com.br/json';
 const getJson = async (url: string) => {
   const r = await fetch(url, { signal: AbortSignal.timeout(4000) });
-  if (!r.ok) throw new Error(`AwesomeAPI ${r.status}`);
+  if (!r.ok) throw new Error(`AwesomeAPI ${r.status} ${(await r.text()).slice(0, 200)}`);
   return r.json();
 };
+// AwesomeAPI rate-limits shared Vercel IPs (429 QuotaExceeded), so each pair has a keyless backup.
+const BACKUP: Record<Pair, () => Promise<number>> = {
+  'BTC-BRL': async () => Number(((await getJson('https://api.binance.com/api/v3/ticker/price?symbol=BTCBRL')) as { price: string }).price),
+  'EUR-BRL': async () => Number(((await getJson('https://api.frankfurter.dev/v1/latest?base=EUR&symbols=BRL')) as { rates: { BRL: number } }).rates.BRL),
+};
+const valid = (n: number) => Number.isFinite(n) && n > 0;
 const awesomeApi: QuoteFetcher = {
   async latest(pairs) {
-    const body = (await getJson(`${BASE}/last/${pairs.join(',')}`)) as Record<string, { bid: string }>;
-    return Object.fromEntries(pairs.flatMap((p) => {
-      const bid = Number(body[p.replace('-', '')]?.bid);
-      return Number.isFinite(bid) && bid > 0 ? [[p, bid]] : [];
+    const body = (await getJson(`${BASE}/last/${pairs.join(',')}`).catch((e) => {
+      console.warn(`quotes: AwesomeAPI failed, using backups: ${e?.message ?? e}`);
+      return {};
+    })) as Record<string, { bid: string }>;
+    const out = await Promise.all(pairs.map(async (p) => {
+      let bid = Number(body[p.replace('-', '')]?.bid);
+      if (!valid(bid)) bid = await BACKUP[p]().catch(() => NaN);
+      return valid(bid) ? [[p, bid] as const] : [];
     }));
+    return Object.fromEntries(out.flat());
   },
   async daily(pair, days) {
     const body = (await getJson(`${BASE}/daily/${pair}/${days}`)) as { bid: string; timestamp: string }[];
@@ -53,7 +64,7 @@ export async function getQuotes(pairs: readonly Pair[], now = new Date()): Promi
   const isFresh = (r: Row | null) => !!r && fromDbDate(r.date) === today && now.getTime() - r.fetchedAt.getTime() < FRESH_MS;
   const missing = pairs.filter((_, i) => !isFresh(cached[i]));
   let fetched: Partial<Record<Pair, number>> = {};
-  if (missing.length) fetched = await fetcher.latest(missing).catch(() => ({}));
+  if (missing.length) fetched = await fetcher.latest(missing).catch((e) => { console.warn(`quotes: latest failed: ${e?.cause?.code ?? e?.message ?? e}`); return {}; });
   return Promise.all(pairs.map(async (p, i) => {
     const bid = fetched[p];
     if (bid !== undefined) {

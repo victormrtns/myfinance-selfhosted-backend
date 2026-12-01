@@ -60,3 +60,20 @@ describe('quotes', () => {
     await expect(getQuoteOn('EUR-BRL', '2026-11-01', NOW)).rejects.toMatchObject({ code: 'QUOTE_UNAVAILABLE' });
   });
 });
+
+describe('AwesomeAPI 429 (shared Vercel IPs)', () => {
+  it('falls back to Binance (BTC) and Frankfurter (EUR)', async () => {
+    setQuoteFetcher(); // real fetcher, network stubbed
+    const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u) => {
+      const url = String(u);
+      if (url.includes('awesomeapi')) return json({ status: 429, code: 'QuotaExceeded' }, 429);
+      if (url.includes('binance')) return json({ symbol: 'BTCBRL', price: '339388.00000000' });
+      return json({ base: 'EUR', rates: { BRL: 6.0563 } });
+    });
+    try {
+      expect((await getQuote('BTC-BRL', NOW)).bid).toBe('339388.000000');
+      expect((await getQuote('EUR-BRL', NOW)).bid).toBe('6.056300');
+    } finally { spy.mockRestore(); }
+  });
+});
