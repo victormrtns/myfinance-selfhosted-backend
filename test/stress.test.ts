@@ -272,7 +272,7 @@ describe('stress', () => {
       i % 4 === 0 ? req('POST', '/btc/entries', { date: '2026-12-02', sats: 1 }) : req('GET', i % 4 === 1 ? '/achievements/unseen' : '/achievements')));
     expect(res.map((r) => r.statusCode).filter((c) => c >= 400)).toEqual([]);
     const rows = await prisma.achievement.findMany();
-    const expected = ['bitcoin-cem-mil-sats', 'bitcoin-primeiro-sat', 'espanha-dez-mil', 'espanha-primeiro-tijolo', 'especiais-bem-vindo'];
+    const expected = ['aporte-em-dia', 'bitcoin-cem-mil-sats', 'bitcoin-primeiro-sat', 'espanha-dez-mil', 'espanha-primeiro-tijolo', 'especiais-bem-vindo']; // the 10k deposit is also the month's minimum contribution (A-04)
     expect(rows.map((r) => r.code).sort()).toEqual(expected);
     // Every reader saw the same single unlock per medal.
     const final = (await req('GET', '/achievements')).json().filter((m: { unlockedAt: string | null }) => m.unlockedAt);

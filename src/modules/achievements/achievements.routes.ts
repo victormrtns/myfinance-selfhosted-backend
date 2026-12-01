@@ -5,7 +5,7 @@ import * as svc from './achievements.service.js';
 const seenSchema = z.object({ codes: z.array(z.string().min(1).max(80)).min(1).max(100) });
 
 const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const MODULES = /^\/(reserves|transactions|btc|training|diet|body|goals|settings|budget|cards)(\/|$)/;
+const MODULES = /^\/(reserves|transactions|btc|training|diet|body|goals|settings|budget|cards|contributions)(\/|$)/;
 /** A write never waits longer than this for its medals; the next GET /achievements catches up. */
 const HOOK_MS = 3000;
 

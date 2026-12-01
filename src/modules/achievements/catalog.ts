@@ -1,11 +1,12 @@
 export type Tier = 'BRONZE' | 'PRATA' | 'OURO' | 'LENDARIA';
-export type Medal = { code: string; group: string; tier: Tier; glyph: string; name: string; rule: string };
+/** `repeatable`: monthly, can be earned again (one AchievementAward per month). `secret`: shown as "???" until unlocked. */
+export type Medal = { code: string; group: string; tier: Tier; glyph: string; name: string; rule: string; repeatable?: true; secret?: true };
 
 /**
  * The 54 medals, verbatim from docs/superpowers/plans/2026-12-01-sprint-5-medals.md (9 groups x 6), in display order.
  * `code` is the primary key of unlocked rows: never rename one.
  */
-export const CATALOG: readonly Medal[] = [
+export const BASE: readonly Medal[] = [
   { code: 'espanha-primeiro-tijolo', group: 'Rumo à Espanha', tier: 'BRONZE', glyph: '1º', name: 'Primeiro tijolo', rule: 'Primeiro depósito na reserva' },
   { code: 'espanha-dez-mil', group: 'Rumo à Espanha', tier: 'BRONZE', glyph: '10k', name: 'Dez mil', rule: 'R$ 10.000 na reserva' },
   { code: 'espanha-um-terco-do-caminho', group: 'Rumo à Espanha', tier: 'PRATA', glyph: '25k', name: 'Um terço do caminho', rule: 'R$ 25.000 na reserva' },
@@ -61,3 +62,46 @@ export const CATALOG: readonly Medal[] = [
   { code: 'especiais-pronto-para-ir', group: 'Especiais', tier: 'LENDARIA', glyph: '★', name: 'Pronto para ir', rule: 'Todas as metas de 2027 batidas' },
   { code: 'especiais-bem-vindo', group: 'Especiais', tier: 'BRONZE', glyph: '1º', name: 'Bem-vindo', rule: 'Configurou todas as metas' },
 ];
+
+/** A-04: 35 more, same source file. Monthly ones are `repeatable`; surprises are `secret`. */
+const A04: readonly Medal[] = [
+  { code: 'espanha-meia-mala', group: 'Rumo à Espanha', tier: 'PRATA', glyph: '½', name: 'Meia mala feita', rule: 'Metade da meta da reserva' },
+  { code: 'espanha-formiguinha', group: 'Rumo à Espanha', tier: 'PRATA', glyph: '6m', name: 'Formiguinha', rule: '6 meses seguidos com depósito' },
+  { code: 'aporte-em-dia', group: 'Aporte', tier: 'BRONZE', glyph: '✓', name: 'Aporte em dia', rule: 'Bateu o aporte mínimo do mês', repeatable: true },
+  { code: 'aporte-tres-seguidos', group: 'Aporte', tier: 'PRATA', glyph: '3×', name: 'Três no alvo', rule: '3 meses seguidos no aporte mínimo' },
+  { code: 'aporte-seis-seguidos', group: 'Aporte', tier: 'OURO', glyph: '6×', name: 'Meio ano no alvo', rule: '6 meses seguidos no aporte mínimo' },
+  { code: 'aporte-doze-seguidos', group: 'Aporte', tier: 'LENDARIA', glyph: '12×', name: 'Ano no alvo', rule: '12 meses seguidos no aporte mínimo' },
+  { code: 'aporte-recorde', group: 'Aporte', tier: 'PRATA', glyph: '↑', name: 'Recorde de aporte', rule: 'Maior aporte mensal até hoje', repeatable: true },
+  { code: 'aporte-em-dobro', group: 'Aporte', tier: 'OURO', glyph: '2×', name: 'Aporte em dobro', rule: 'Aportou o dobro do mínimo no mês', repeatable: true },
+  { code: 'cambio-cliente-da-casa', group: 'Câmbio e euro', tier: 'PRATA', glyph: '10×', name: 'Cliente da casa', rule: '10 compras de euro' },
+  { code: 'cambio-dez-mil-euros', group: 'Câmbio e euro', tier: 'LENDARIA', glyph: '10k', name: 'Dez mil euros', rule: '€10.000 em reserva' },
+  { code: 'portfolio-euro-na-baixa-100', group: 'Portfólio', tier: 'BRONZE', glyph: '€100', name: 'Olho no câmbio', rule: '€100 comprados abaixo da média de 30 dias' },
+  { code: 'portfolio-euro-na-baixa-500', group: 'Portfólio', tier: 'PRATA', glyph: '€500', name: 'Caçador de câmbio', rule: '€500 comprados abaixo da média de 30 dias' },
+  { code: 'portfolio-euro-na-baixa-1000', group: 'Portfólio', tier: 'OURO', glyph: '€1k', name: 'Mestre da baixa', rule: '€1.000 comprados abaixo da média de 30 dias' },
+  { code: 'portfolio-btc-na-baixa', group: 'Portfólio', tier: 'PRATA', glyph: '↓', name: 'Sats em promoção', rule: 'Comprou BTC abaixo da média de 30 dias' },
+  { code: 'portfolio-btc-no-verde', group: 'Portfólio', tier: 'BRONZE', glyph: '+10', name: 'BTC no verde', rule: 'BTC valendo 10% a mais que o pago' },
+  { code: 'portfolio-btc-em-alta', group: 'Portfólio', tier: 'PRATA', glyph: '+25', name: 'BTC em alta', rule: 'BTC valendo 25% a mais que o pago' },
+  { code: 'portfolio-btc-dobrou', group: 'Portfólio', tier: 'LENDARIA', glyph: '2×', name: 'Dobrou', rule: 'BTC valendo o dobro do pago' },
+  { code: 'portfolio-euro-forte', group: 'Portfólio', tier: 'OURO', glyph: '+10', name: 'Euro forte', rule: 'Euro valendo 10% a mais que o pago' },
+  { code: 'portfolio-no-verde', group: 'Portfólio', tier: 'PRATA', glyph: '▲', name: 'Portfólio no verde', rule: 'BTC e euro somados acima do que foi pago' },
+  { code: 'portfolio-sangue-frio', group: 'Portfólio', tier: 'OURO', glyph: '❄', name: 'Sangue frio', rule: 'Comprou BTC com a carteira 20% ou mais no vermelho', secret: true },
+  { code: 'treino-mes-forte', group: 'Treino', tier: 'PRATA', glyph: '12', name: 'Mês forte', rule: '12 treinos ou mais no mês', repeatable: true },
+  { code: 'treino-constancia', group: 'Treino', tier: 'OURO', glyph: '4s', name: 'Constância', rule: '4 semanas seguidas com 3 treinos ou mais' },
+  { code: 'treino-sem-folga', group: 'Treino', tier: 'OURO', glyph: '7d', name: 'Sem folga', rule: 'Treinou 7 dias seguidos', secret: true },
+  { code: 'dieta-fim-de-semana', group: 'Dieta', tier: 'BRONZE', glyph: 'S+D', name: 'Fim de semana na linha', rule: 'Sábado e domingo na dieta' },
+  { code: 'dieta-recorde-mensal', group: 'Dieta', tier: 'PRATA', glyph: '↑', name: 'Recorde do mês', rule: 'Mês com mais dias na dieta até hoje', repeatable: true },
+  { code: 'corpo-balanca-em-dia', group: 'Corpo', tier: 'PRATA', glyph: '3/s', name: 'Balança em dia', rule: '3 pesagens por semana durante 4 semanas' },
+  { code: 'corpo-menor-peso-do-ano', group: 'Corpo', tier: 'OURO', glyph: '↓', name: 'Menor peso do ano', rule: 'Bateu o menor peso do ano', repeatable: true },
+  { code: 'metas-primeira-meta', group: 'Metas', tier: 'BRONZE', glyph: '1ª', name: 'Primeira meta', rule: 'Primeira meta batida' },
+  { code: 'metas-tres-metas', group: 'Metas', tier: 'OURO', glyph: '3', name: 'Três na conta', rule: '3 metas batidas' },
+  { code: 'metas-antes-da-hora', group: 'Metas', tier: 'OURO', glyph: '−30', name: 'Antes da hora', rule: 'Meta batida 30 dias ou mais antes do prazo' },
+  { code: 'metas-tudo-pela-metade', group: 'Metas', tier: 'PRATA', glyph: '50%', name: 'Tudo pela metade', rule: 'Todas as metas em 50% ou mais' },
+  { code: 'metas-mes-adiantado', group: 'Metas', tier: 'OURO', glyph: '↗', name: 'Mês adiantado', rule: 'Fechou o mês com todas as metas acima do ritmo', repeatable: true },
+  { code: 'especiais-colecionador', group: 'Especiais', tier: 'PRATA', glyph: '25', name: 'Colecionador', rule: '25 medalhas conquistadas' },
+  { code: 'especiais-dia-perfeito', group: 'Especiais', tier: 'OURO', glyph: '★', name: 'Dia perfeito', rule: 'Treino, dieta e pesagem no mesmo dia', secret: true },
+  { code: 'especiais-ano-novo', group: 'Especiais', tier: 'BRONZE', glyph: '1/1', name: 'Ano novo, vida nova', rule: 'Treinou no dia 1º de janeiro', secret: true },
+];
+
+/** Shelf order. Within a group: the original medals first, then the A-04 ones. */
+export const GROUPS = ['Rumo à Espanha', 'Aporte', 'Câmbio e euro', 'Bitcoin', 'Portfólio', 'Jiu-jitsu', 'Academia', 'Treino', 'Dieta', 'Corpo', 'Orçamento', 'Metas', 'Especiais'];
+export const CATALOG: readonly Medal[] = GROUPS.flatMap((g) => [...BASE, ...A04].filter((m) => m.group === g));
