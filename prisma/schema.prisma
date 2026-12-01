@@ -410,6 +410,10 @@ model Transaction {
   invoiceMonth  String?  @map("invoice_month")
   // TRANSFER only: the destination account (accountId is the origin)
   toAccountId   String?  @map("to_account_id") @db.Uuid
+  // Card purchase in N installments: one EXPENSE row per installment, sharing the group id; invoiceMonth = that installment's invoice
+  installmentGroupId String? @map("installment_group_id") @db.Uuid
+  installmentNumber  Int?    @map("installment_number")
+  installmentCount   Int?    @map("installment_count")
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   account     Account      @relation("TxAccount", fields: [accountId], references: [id], onDelete: Restrict)
@@ -422,6 +426,7 @@ model Transaction {
   @@index([accountId])
   @@index([cardId])
   @@index([toAccountId])
+  @@index([installmentGroupId])
   @@map("transactions")
 }
 

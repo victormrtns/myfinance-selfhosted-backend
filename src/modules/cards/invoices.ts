@@ -4,7 +4,7 @@ import type { Money } from '../accounts/balance.js';
 
 export type InvoiceStatus = 'OPEN' | 'CLOSED' | 'PAID' | 'PARTIAL' | 'OVERDUE';
 export type CardTerms = { closingDay: number; dueDay: number };
-/** EXPENSE = purchase, INCOME = refund/credit, CARD_PAYMENT = payment booked on `invoiceMonth`. */
+/** EXPENSE = purchase, INCOME = refund/credit, CARD_PAYMENT = payment booked on `invoiceMonth`. An installment also carries its `invoiceMonth`. */
 export type CardEntry = { kind: 'EXPENSE' | 'INCOME' | 'CARD_PAYMENT'; amount: Money; date: string; invoiceMonth?: string | null };
 
 const D = (v: Money = 0) => new Prisma.Decimal(v);
@@ -13,7 +13,7 @@ export const addMonths = (m: string, n: number): string =>
   new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7);
 const daysInMonth = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate();
 /** Day `d` of month `m`, clamped to the month length (31 → 28 in February). */
-const dayIn = (m: string, d: number) => `${m}-${String(Math.min(d, daysInMonth(m))).padStart(2, '0')}`;
+export const dayIn = (m: string, d: number) => `${m}-${String(Math.min(d, daysInMonth(m))).padStart(2, '0')}`;
 
 /** The invoice of month M closes in M. */
 export const closingDate = (m: string, c: CardTerms) => dayIn(m, c.closingDay);
@@ -44,7 +44,7 @@ export function buildInvoices(card: CardTerms & { initialDebt: Money; firstMonth
   const add = (map: Map<string, Prisma.Decimal>, m: string, v: Prisma.Decimal) => map.set(m, (map.get(m) ?? D()).plus(v));
   for (const e of entries) {
     if (e.kind === 'CARD_PAYMENT') add(payments, e.invoiceMonth ?? cycleOf(e.date, card), D(e.amount));
-    else add(purchases, cycleOf(e.date, card), e.kind === 'EXPENSE' ? D(e.amount) : D(e.amount).neg());
+    else add(purchases, e.invoiceMonth ?? cycleOf(e.date, card), e.kind === 'EXPENSE' ? D(e.amount) : D(e.amount).neg());
   }
   const open = cycleOf(today, card);
   const active = [card.firstMonth, ...purchases.keys(), ...[...payments.keys()].filter((m) => m <= open)].sort(); // payments past the open month never stretch the default range

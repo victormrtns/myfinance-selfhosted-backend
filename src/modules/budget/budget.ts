@@ -3,7 +3,7 @@ import { addDays, monthKey } from '../../shared/dates.js';
 import type { Money } from '../accounts/balance.js';
 
 export type BudgetDef = { month: string; limit: Money | null; lines: { categoryId: string; amount: Money }[] };
-/** One EXPENSE (account or card purchase, by purchase date). Transfers, RESERVE and CARD_PAYMENT never get here. */
+/** One EXPENSE (account or card purchase, by purchase date; an installment by its invoice month). Transfers, RESERVE and CARD_PAYMENT never get here. */
 export type Expense = { month: string; categoryId: string | null; amount: Money };
 export type Status = 'OK' | 'NEAR' | 'OVER';
 

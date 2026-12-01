@@ -23,6 +23,7 @@ describe('transactions', () => {
     expect(r.json()).toEqual({
       id: r.json().id, accountId: acc.id, accountName: 'Nubank', cardId: null, cardName: null, invoiceMonth: null, categoryId: food.id, categoryName: 'Alimentação', categoryColor: food.color,
       kind: 'EXPENSE', amount: '42.90', date: '2026-12-02', description: 'iFood', note: 'pizza', reserveMoveId: null, reserveKind: null, toAccountId: null, toAccountName: null,
+      installmentGroupId: null, installmentNumber: null, installmentCount: null,
     });
     await post({ accountId: acc.id, kind: 'INCOME', amount: '5000', date: '2026-12-01', description: 'Salário' });
     await post({ accountId: acc.id, kind: 'INCOME', amount: '1', date: '2026-11-30', description: 'Novembro' });

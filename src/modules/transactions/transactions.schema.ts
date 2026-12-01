@@ -18,6 +18,7 @@ export const createTxSchema = z.object({
   note,
   reserveId: uuid.optional(),
   reserveKind: z.enum(['DEPOSIT', 'WITHDRAW']).optional(),
+  installments: z.number().int().min(1).max(48).optional(), // card purchase only: one row per invoice
 }).superRefine((t, ctx) => {
   const issue = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
   if (!t.accountId === !t.cardId) issue('accountId', 'Informe a conta ou o cartão');
@@ -36,6 +37,7 @@ export const createTxSchema = z.object({
     if (t.cardId) issue('cardId', 'Transferência é entre contas');
     if (t.categoryId) issue('categoryId', 'Transferência não tem categoria');
   } else if (t.toAccountId) issue('toAccountId', 'Só para transferência');
+  if ((t.installments ?? 1) > 1 && (!t.cardId || t.kind !== 'EXPENSE')) issue('installments', 'Parcelamento só para compra no cartão');
 });
 export const updateTxSchema = z.object({
   accountId: uuid, cardId: uuid, toAccountId: uuid, kind: z.enum(['INCOME', 'EXPENSE']), amount: money, date: day, description, categoryId: uuid.nullable(), note,

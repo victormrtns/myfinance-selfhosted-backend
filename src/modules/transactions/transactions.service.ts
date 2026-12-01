@@ -1,9 +1,10 @@
-import type { Prisma } from '../../generated/prisma/client.js';
+import { randomUUID } from 'node:crypto';
+import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { AppError, BadRequestError, NotFoundError } from '../../shared/errors/index.js';
 import { addDays, fromDbDate, monthKey, toDbDate, todayLocal } from '../../shared/dates.js';
 import { usableAccount, usableCard } from '../accounts/accounts.service.js';
-import { cycleOf } from '../cards/invoices.js';
+import { addMonths, cycleOf, dayIn } from '../cards/invoices.js';
 import { getCategory } from '../categories/categories.service.js';
 import { addMove, deleteMove } from '../reserves/reserves.service.js';
 import { monthSummary, positiveMonthsStreak } from './summary.js';
@@ -29,11 +30,12 @@ export const toDto = (t: Row) => {
   return {
     id: t.id, accountId: onCard ? null : t.accountId, accountName: onCard ? null : t.account.name,
     cardId: onCard ? t.accountId : t.cardId, cardName: onCard ? t.account.name : t.card?.name ?? null,
-    invoiceMonth: onCard ? cycleOf(fromDbDate(t.date), { closingDay: t.account.closingDay!, dueDay: t.account.dueDay! }) : t.invoiceMonth,
+    invoiceMonth: onCard ? t.invoiceMonth ?? cycleOf(fromDbDate(t.date), { closingDay: t.account.closingDay!, dueDay: t.account.dueDay! }) : t.invoiceMonth,
     categoryId: t.categoryId, categoryName: t.category?.name ?? null, categoryColor: t.category?.color ?? null,
     kind: t.kind, amount: t.amount.toFixed(2), date: fromDbDate(t.date), description: t.description, note: t.note,
     reserveMoveId: t.reserveMoveId, reserveKind: t.reserveMove?.kind ?? null,
     toAccountId: t.toAccountId, toAccountName: t.toAccount?.name ?? null,
+    installmentGroupId: t.installmentGroupId, installmentNumber: t.installmentNumber, installmentCount: t.installmentCount,
   };
 };
 
@@ -77,6 +79,7 @@ export async function createTransaction(userId: string, input: z.infer<typeof cr
   const target = input.cardId ? await usableCard(userId, input.cardId) : await usableAccount(userId, input.accountId!);
   if (input.toAccountId) await usableAccount(userId, input.toAccountId);
   await assertCategory(userId, input.categoryId, input.kind);
+  if ((input.installments ?? 1) > 1) return createInstallments(userId, target, input);
   const t = await prisma.transaction.create({
     data: {
       userId, accountId: target.id, categoryId: input.categoryId ?? null, kind: input.kind, amount: input.amount,
@@ -88,6 +91,29 @@ export async function createTransaction(userId: string, input: z.infer<typeof cr
   return toDto(t);
 }
 
+/**
+ * Installments: one EXPENSE row per invoice, from the purchase's invoice on, sharing installmentGroupId.
+ * Row k is dated k−1 months after the purchase (same day, clamped) and booked on invoice cycleOf(purchase)+k−1 (invoiceMonth),
+ * so the card debt/limit counts the whole purchase at once while each invoice (and the budget) gets one installment.
+ * The leftover cents of the split go to the first installment.
+ */
+async function createInstallments(userId: string, card: { id: string; closingDay: number | null; dueDay: number | null }, input: z.infer<typeof createTxSchema>) {
+  const n = input.installments!;
+  const cents = new Prisma.Decimal(input.amount).times(100).toNumber();
+  const base = Math.floor(cents / n);
+  const first = cycleOf(input.date, { closingDay: card.closingDay!, dueDay: card.dueDay! });
+  const groupId = randomUUID();
+  await prisma.transaction.createMany({
+    data: Array.from({ length: n }, (_, i) => ({
+      userId, accountId: card.id, categoryId: input.categoryId ?? null, kind: 'EXPENSE' as const,
+      amount: new Prisma.Decimal(i === 0 ? cents - base * (n - 1) : base).div(100),
+      date: toDbDate(dayIn(addMonths(monthKey(input.date), i), Number(input.date.slice(8)))), description: input.description!, note: input.note ?? null,
+      invoiceMonth: addMonths(first, i), installmentGroupId: groupId, installmentNumber: i + 1, installmentCount: n,
+    })),
+  });
+  return toDto(await prisma.transaction.findFirstOrThrow({ where: { installmentGroupId: groupId, installmentNumber: 1 }, include }));
+}
+
 export async function updateTransaction(userId: string, id: string, input: z.infer<typeof updateTxSchema>) {
   const cur = await getTx(userId, id);
   if (cur.kind === 'RESERVE') throw new AppError('Edite pela reserva: apague e lance de novo', 409, 'EDIT_IN_RESERVE');
@@ -97,6 +123,9 @@ export async function updateTransaction(userId: string, id: string, input: z.inf
     if ((input.accountId ?? cur.accountId) === (input.toAccountId ?? cur.toAccountId)) throw new BadRequestError('Origem e destino devem ser contas diferentes');
     if (input.toAccountId && input.toAccountId !== cur.toAccountId) await usableAccount(userId, input.toAccountId);
   } else if (input.toAccountId) throw new BadRequestError('Só para transferência');
+  if (cur.installmentGroupId && (input.date || input.cardId || input.accountId || input.kind)) {
+    throw new AppError('Parcela só muda valor, descrição, categoria e nota', 409, 'EDIT_INSTALLMENT');
+  }
   if (input.accountId && input.accountId !== cur.accountId) await usableAccount(userId, input.accountId);
   if (input.cardId && input.cardId !== cur.accountId) await usableCard(userId, input.cardId);
   await assertCategory(userId, input.categoryId !== undefined ? input.categoryId : cur.categoryId, input.kind ?? cur.kind, input.categoryId != null && input.categoryId !== cur.categoryId); // keep editing old rows of a since-archived category
@@ -110,6 +139,13 @@ export async function updateTransaction(userId: string, id: string, input: z.inf
 export async function deleteTransaction(userId: string, id: string) {
   const t = await getTx(userId, id);
   if (t.reserveMove) return deleteMove(userId, t.reserveMove.reserveId, t.reserveMove.id); // cascades to this row
+  if (t.installmentGroupId) {
+    // Deleting an installment purchase drops the installments still to come (open invoice on); billed ones stay.
+    const open = cycleOf(todayLocal(), { closingDay: t.account.closingDay!, dueDay: t.account.dueDay! });
+    const { count } = await prisma.transaction.deleteMany({ where: { userId, installmentGroupId: t.installmentGroupId, invoiceMonth: { gte: open } } });
+    if (!count) throw new AppError('Todas as parcelas já estão em faturas fechadas', 409, 'INSTALLMENTS_BILLED');
+    return;
+  }
   await prisma.transaction.delete({ where: { id } });
 }
 
