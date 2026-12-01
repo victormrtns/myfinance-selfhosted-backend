@@ -10,7 +10,7 @@ export const GOAL_SATS = 5_000_000;
 const SATS_PER_BTC = 100_000_000;
 
 // sats stay far below 2^53 (21M BTC = 2.1e15), so a JSON number is exact.
-const toDto = (e: BtcEntry) => ({ id: e.id, date: fromDbDate(e.date), sats: Number(e.sats), note: e.note });
+const toDto = (e: BtcEntry) => ({ id: e.id, date: fromDbDate(e.date), sats: Number(e.sats), note: e.note, brlPaid: e.brlPaid?.toFixed(2) ?? null });
 const negative = () => new AppError('O saldo de sats ficaria negativo', 422, 'BTC_NEGATIVE');
 
 /** Total sats; with `upTo`, only entries dated on or before that day. */
@@ -37,7 +37,7 @@ export async function addEntry(userId: string, input: z.infer<typeof entrySchema
     const before = await totalSats(tx, userId);
     const after = before + input.sats;
     if (after < 0) throw negative();
-    const e = await tx.btcEntry.create({ data: { userId, date: toDbDate(input.date), sats: BigInt(input.sats), note: input.note ?? null } });
+    const e = await tx.btcEntry.create({ data: { userId, date: toDbDate(input.date), sats: BigInt(input.sats), note: input.note ?? null, brlPaid: input.brlPaid ?? null } });
     return { ...toDto(e), totalSats: after, milestone: crossedMillion(before, after) };
   });
 }
@@ -52,16 +52,46 @@ export async function deleteEntry(userId: string, id: string) {
   });
 }
 
+/**
+ * Cost basis by running average price, entries in chronological order.
+ * Only purchases with brlPaid are "priced"; unpriced purchases are valued at the current quote and stay out
+ * of the average and of gain/loss. A sale removes sats from the priced pool at the pool's average price
+ * (cost basis shrinks proportionally, avg price unchanged), capped at the pool size.
+ */
+export function costBasis(entries: { sats: number; brlPaid: string | null }[]) {
+  let sats = new Prisma.Decimal(0);
+  let paid = new Prisma.Decimal(0);
+  for (const e of entries) {
+    if (e.sats > 0 && e.brlPaid) { sats = sats.plus(e.sats); paid = paid.plus(e.brlPaid); }
+    else if (e.sats < 0 && sats.gt(0)) {
+      const sold = Prisma.Decimal.min(sats, -e.sats);
+      paid = paid.times(sats.minus(sold)).div(sats);
+      sats = sats.minus(sold);
+    }
+  }
+  return { pricedSats: sats, paid };
+}
+
 export async function summary(userId: string) {
   const [sats, entries] = await Promise.all([totalSats(prisma, userId), prisma.btcEntry.count({ where: { userId } })]);
   // No quote at all (never fetched, API down) still shows the sats.
   const quote: QuoteDto | null = await getQuote('BTC-BRL').catch((e) => { if (e instanceof AppError && e.code === 'QUOTE_UNAVAILABLE') return null; throw e; });
+  const rows = await prisma.btcEntry.findMany({ where: { userId }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] });
+  const { pricedSats, paid } = costBasis(rows.map(toDto));
+  const priced = pricedSats.gt(0);
+  const pricedValue = quote && priced ? pricedSats.div(SATS_PER_BTC).times(quote.bid) : null;
+  const gain = pricedValue ? pricedValue.minus(paid) : null;
   const btc = new Prisma.Decimal(sats).div(SATS_PER_BTC);
   return {
     totalSats: sats,
     btc: btc.toFixed(8),
     priceBrl: quote ? new Prisma.Decimal(quote.bid).toFixed(2) : null,
     valueBrl: quote ? btc.times(quote.bid).toFixed(2) : null,
+    avgPriceBrl: priced ? paid.div(pricedSats).times(SATS_PER_BTC).toFixed(2) : null,
+    paidBrl: priced ? paid.toFixed(2) : null,
+    pricedValueBrl: pricedValue?.toFixed(2) ?? null,
+    gainBrl: gain?.toFixed(2) ?? null,
+    gainPct: gain && paid.gt(0) ? gain.div(paid).times(100).toFixed(2) : null,
     quoteAt: quote?.fetchedAt ?? null,
     stale: quote ? quote.stale : true,
     goalSats: GOAL_SATS,

@@ -145,6 +145,13 @@ describe('stress', () => {
     console.log(`[stress g] purchases=${purchases.toFixed(2)} payments=${payments.toFixed(2)} debt=${c.currentDebt} (500 + purchases − payments)`);
   });
 
+  it('parallel BTC buys with and without price give the exact paidBrl', async () => {
+    const res = await Promise.all(Array.from({ length: 30 }, (_, i) =>
+      req('POST', '/btc/entries', i % 3 === 0 ? { date: '2026-11-01', sats: 1000 } : { date: '2026-11-01', sats: 1000, brlPaid: '10.10' })));
+    expect(res.every((r) => r.statusCode === 201)).toBe(true);
+    expect(await req('GET', '/btc/summary').then((r) => r.json())).toMatchObject({ totalSats: 30_000, paidBrl: '202.00', avgPriceBrl: '1010000.00' });
+  });
+
   it('parallel BTC entries and deletes never leave the sats total negative', async () => {
     const seed = await Promise.all(Array.from({ length: 10 }, () => req('POST', '/btc/entries', { date: '2026-11-01', sats: 100 })));
     expect(seed.every((r) => r.statusCode === 201)).toBe(true);
