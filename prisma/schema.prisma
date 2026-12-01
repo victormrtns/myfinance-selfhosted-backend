@@ -28,6 +28,8 @@ model User {
   btcEntries   BtcEntry[]
   trainings    TrainingSession[]
   achievements Achievement[]
+  budgetMonths BudgetMonth[]
+  budgetLines  BudgetLine[]
 
   @@map("users")
 }
@@ -349,6 +351,7 @@ enum TxKind {
   EXPENSE
   RESERVE
   CARD_PAYMENT
+  TRANSFER
 }
 
 model Account {
@@ -367,6 +370,7 @@ model Account {
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions Transaction[] @relation("TxAccount")
   cardPayments Transaction[] @relation("TxCard")
+  transfersIn  Transaction[] @relation("TxToAccount")
 
   @@index([userId])
   @@map("accounts")
@@ -382,6 +386,7 @@ model Category {
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions Transaction[]
+  budgetLines  BudgetLine[]
 
   @@unique([userId, kind, name])
   @@map("categories")
@@ -402,16 +407,20 @@ model Transaction {
   // CARD_PAYMENT only: the card being paid and the invoice (YYYY-MM) it was paid on
   cardId        String?  @map("card_id") @db.Uuid
   invoiceMonth  String?  @map("invoice_month")
+  // TRANSFER only: the destination account (accountId is the origin)
+  toAccountId   String?  @map("to_account_id") @db.Uuid
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   account     Account      @relation("TxAccount", fields: [accountId], references: [id], onDelete: Restrict)
   card        Account?     @relation("TxCard", fields: [cardId], references: [id], onDelete: Restrict)
+  toAccount   Account?     @relation("TxToAccount", fields: [toAccountId], references: [id], onDelete: Restrict)
   category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   reserveMove ReserveMove? @relation(fields: [reserveMoveId], references: [id], onDelete: Cascade)
 
   @@index([userId, date])
   @@index([accountId])
   @@index([cardId])
+  @@index([toAccountId])
   @@map("transactions")
 }
 
@@ -473,4 +482,29 @@ model Achievement {
 
   @@id([userId, code])
   @@map("achievements")
+}
+
+// FIN-03: a month's budget. A month without a row inherits the latest earlier one (copied from the previous month).
+model BudgetMonth {
+  userId String   @map("user_id") @db.Uuid
+  month  String // YYYY-MM
+  limit  Decimal? @db.Decimal(14, 2) // overall cap; null = only per-category limits
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, month])
+  @@map("budget_months")
+}
+
+model BudgetLine {
+  userId     String  @map("user_id") @db.Uuid
+  month      String
+  categoryId String  @map("category_id") @db.Uuid
+  amount     Decimal @db.Decimal(14, 2)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([userId, month, categoryId])
+  @@map("budget_lines")
 }
