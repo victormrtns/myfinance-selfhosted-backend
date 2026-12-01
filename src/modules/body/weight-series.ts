@@ -1,4 +1,4 @@
-import { addDays, toDbDate } from '../../shared/dates.js';
+import { addDays, weekStart as monday } from '../../shared/dates.js';
 
 export type WeightPoint = { date: string; weightKg: number; source: 'WEIGH_IN' | 'CHECK_IN'; fasting: boolean | null };
 
@@ -14,7 +14,6 @@ export function mergeWeightSeries(
 }
 
 export const WEEKLY_TARGET = 3;
-const monday = (day: string) => addDays(day, -((toDbDate(day).getUTCDay() + 6) % 7));
 
 /** Weighings this week (Mon–Sun) and consecutive weeks with ≥ target; the current week counts only once reached. */
 export function weeklyWeighIns(dates: string[], today: string) {

@@ -16,6 +16,9 @@ export const addDays = (day: string, n: number): string => {
   return fromDbDate(d);
 };
 
+/** Monday of the Mon–Sun week holding `day`. */
+export const weekStart = (day: string): string => addDays(day, -((toDbDate(day).getUTCDay() + 6) % 7));
+
 export const monthKey = (day: string): string => day.slice(0, 7);
 
 export const daysInRange = (from: string, to: string): string[] => {

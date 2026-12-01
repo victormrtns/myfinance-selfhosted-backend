@@ -26,6 +26,7 @@ model User {
   categories   Category[]
   transactions Transaction[]
   btcEntries   BtcEntry[]
+  trainings    TrainingSession[]
 
   @@map("users")
 }
@@ -429,4 +430,24 @@ model BtcEntry {
 
   @@index([userId, date])
   @@map("btc_entries")
+}
+
+enum TrainingType {
+  JIU
+  GYM
+}
+
+model TrainingSession {
+  id          String       @id @default(uuid()) @db.Uuid
+  userId      String       @map("user_id") @db.Uuid
+  date        DateTime     @db.Date
+  type        TrainingType
+  durationMin Int?         @map("duration_min")
+  note        String?
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, type])
+  @@map("training_sessions")
 }
