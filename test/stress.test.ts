@@ -253,4 +253,22 @@ describe('stress', () => {
     const reserved = results.filter((_, i) => i % ops.length === 5).length;
     expect((await spain()).balance).toBe(`${reserved}.00`);
   }, 60_000);
+
+  it('20 parallel achievement evaluations store exactly one row per medal and never 500', async () => {
+    const { id } = await spain();
+    await req('POST', `/reserves/${id}/moves`, { date: '2026-12-01', kind: 'DEPOSIT', amount: '10000' });
+    await req('POST', '/btc/entries', { date: '2026-12-01', sats: 100_000 });
+    await prisma.achievement.deleteMany(); // every evaluation below starts from an empty shelf
+    // GETs evaluate on their own; the writes evaluate through the onSend hook (coalesced per user).
+    const res = await Promise.all(Array.from({ length: 20 }, (_, i) =>
+      i % 4 === 0 ? req('POST', '/btc/entries', { date: '2026-12-02', sats: 1 }) : req('GET', i % 4 === 1 ? '/achievements/unseen' : '/achievements')));
+    expect(res.map((r) => r.statusCode).filter((c) => c >= 400)).toEqual([]);
+    const rows = await prisma.achievement.findMany();
+    const expected = ['bitcoin-cem-mil-sats', 'bitcoin-primeiro-sat', 'espanha-dez-mil', 'espanha-primeiro-tijolo', 'especiais-bem-vindo'];
+    expect(rows.map((r) => r.code).sort()).toEqual(expected);
+    // Every reader saw the same single unlock per medal.
+    const final = (await req('GET', '/achievements')).json().filter((m: { unlockedAt: string | null }) => m.unlockedAt);
+    expect(final.map((m: { code: string }) => m.code).sort()).toEqual(expected);
+    for (const r of rows) expect(final.find((m: { code: string }) => m.code === r.code).unlockedAt).toBe(r.unlockedAt.toISOString());
+  });
 });

@@ -49,7 +49,7 @@ export async function ensureGoals(userId: string) {
   seeded.add(userId);
 }
 
-const toSpec = (g: Goal): GoalSpec => ({
+export const toSpec = (g: Goal): GoalSpec => ({
   kind: g.kind, target: g.target.toNumber(), startValue: g.startValue.toNumber(), startDate: fromDbDate(g.startDate),
   deadline: fromDbDate(g.deadline), deadlineMax: g.deadlineMax ? fromDbDate(g.deadlineMax) : null,
 });

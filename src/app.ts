@@ -19,6 +19,7 @@ import { cardRoutes } from './modules/cards/cards.routes.js';
 import { quoteRoutes } from './modules/quotes/quotes.routes.js';
 import { btcRoutes } from './modules/btc/btc.routes.js';
 import { trainingRoutes } from './modules/training/training.routes.js';
+import { achievementHooks, achievementRoutes } from './modules/achievements/achievements.routes.js';
 
 export const API_VERSION = '2027.1';
 
@@ -43,6 +44,7 @@ export async function buildApp(deps: { verifyIdToken?: VerifyIdToken } = {}): Pr
   app.get('/health', { config: { public: true } }, async () => ({ status: 'ok', apiVersion: API_VERSION }));
 
   await app.register(authPlugin, { verifyIdToken: deps.verifyIdToken ?? firebaseVerifier });
+  achievementHooks(app);
   await app.register(authRoutes);
   await app.register(bodyRoutes);
   await app.register(foodRoutes);
@@ -57,5 +59,6 @@ export async function buildApp(deps: { verifyIdToken?: VerifyIdToken } = {}): Pr
   await app.register(quoteRoutes);
   await app.register(btcRoutes);
   await app.register(trainingRoutes);
+  await app.register(achievementRoutes);
   return app;
 }
