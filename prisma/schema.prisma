@@ -28,6 +28,7 @@ model User {
   btcEntries   BtcEntry[]
   trainings    TrainingSession[]
   achievements Achievement[]
+  achievementAwards AchievementAward[]
   budgetMonths BudgetMonth[]
   budgetLines  BudgetLine[]
 
@@ -482,6 +483,20 @@ model Achievement {
 
   @@id([userId, code])
   @@map("achievements")
+}
+
+/// Repeatable (monthly) medals: one row per period it was earned; the shelf shows the count ("x3").
+model AchievementAward {
+  userId    String    @map("user_id") @db.Uuid
+  code      String
+  period    String // YYYY-MM for monthly medals
+  awardedAt DateTime  @default(now()) @map("awarded_at")
+  seenAt    DateTime? @map("seen_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, code, period])
+  @@map("achievement_awards")
 }
 
 // FIN-03: a month's budget. A month without a row inherits the latest earlier one (copied from the previous month).
