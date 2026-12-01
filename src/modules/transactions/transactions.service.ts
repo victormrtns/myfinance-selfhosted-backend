@@ -36,6 +36,7 @@ export const toDto = (t: Row) => {
     reserveMoveId: t.reserveMoveId, reserveKind: t.reserveMove?.kind ?? null,
     toAccountId: t.toAccountId, toAccountName: t.toAccount?.name ?? null,
     installmentGroupId: t.installmentGroupId, installmentNumber: t.installmentNumber, installmentCount: t.installmentCount,
+    recurrenceId: t.recurrenceId,
   };
 };
 
@@ -48,7 +49,7 @@ async function getTx(userId: string, id: string) {
   return t;
 }
 
-async function assertCategory(userId: string, categoryId: string | null | undefined, kind: string, checkArchived = true) {
+export async function assertCategory(userId: string, categoryId: string | null | undefined, kind: string, checkArchived = true) {
   if (!categoryId) return;
   const c = await getCategory(userId, categoryId);
   if (checkArchived && c.archived) throw new AppError('Categoria arquivada', 409, 'CATEGORY_ARCHIVED');

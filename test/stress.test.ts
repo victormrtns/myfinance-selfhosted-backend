@@ -3,6 +3,7 @@ import { buildTestApp, authHeader, resetDb } from './helpers.js';
 import { prisma } from '../src/shared/db/prisma.js';
 import { Prisma } from '../src/generated/prisma/client.js';
 import { setQuoteFetcher } from '../src/modules/quotes/quotes.service.js';
+import { env } from '../src/shared/config/env.js';
 
 // Local stress/concurrency checks. Bounds are loose on purpose: they catch races, not slow laptops.
 const app = await buildTestApp();
@@ -308,5 +309,25 @@ describe('stress', () => {
     const i = Number(month.limit) - 1000; // the last writer wins whole: its cap and all of its lines, nothing mixed
     expect(lines).toHaveLength((i % cats.length) + 1);
     expect(lines.every((l) => l.amount.toFixed(0) === `${i + 1}`)).toBe(true);
+  });
+
+  it('20 parallel recurrence jobs (cron + app opens) post exactly one transaction per due date', async () => {
+    const acc = await account();
+    const { userId } = await prisma.account.findUniqueOrThrow({ where: { id: acc.id } });
+    const rules = await Promise.all(['MONTHLY', 'WEEKLY'].map((frequency) => prisma.recurrence.create({
+      data: { userId, accountId: acc.id, kind: 'EXPENSE', amount: '10', description: frequency, frequency: frequency as 'MONTHLY' | 'WEEKLY', startDate: new Date('2026-06-01'), nextDate: new Date('2026-06-01') },
+    })));
+    env.CRON_SECRET = 'stress-secret';
+    const res = await pool(20, 20, (i) => (i % 2 ? req('GET', '/transactions')
+      : app.inject({ method: 'GET', url: '/cron/recurrences', headers: { authorization: 'Bearer stress-secret' }, remoteAddress: `10.9.0.${i}` })));
+    env.CRON_SECRET = undefined;
+    expect(res.map((r) => r.statusCode).filter((c) => c !== 200)).toEqual([]);
+    for (const r of rules) {
+      const dates = (await prisma.transaction.findMany({ where: { recurrenceId: r.id } })).map((t) => t.recurrenceDate!.toISOString());
+      expect(dates.length).toBeGreaterThan(r.frequency === 'MONTHLY' ? 5 : 25);
+      expect(new Set(dates).size).toBe(dates.length);
+    }
+    const posted = res.filter((_, i) => i % 2 === 0).reduce((s, r) => s + r.json().posted, 0);
+    console.log(`[stress recurrences] cron posted=${posted} total=${await prisma.transaction.count({ where: { recurrenceId: { not: null } } })}`);
   });
 });

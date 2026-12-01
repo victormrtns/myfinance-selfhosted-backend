@@ -13,6 +13,7 @@ const schema = z.object({
   FIREBASE_CLIENT_EMAIL: z.string().optional(),
   FIREBASE_PRIVATE_KEY: z.string().optional(),
   GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
+  CRON_SECRET: z.string().optional(), // Vercel Cron bearer; unset = /cron/* answers 503
 });
 
 const parsed = schema.safeParse(process.env);

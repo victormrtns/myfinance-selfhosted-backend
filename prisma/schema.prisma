@@ -31,6 +31,7 @@ model User {
   achievementAwards AchievementAward[]
   budgetMonths BudgetMonth[]
   budgetLines  BudgetLine[]
+  recurrences  Recurrence[]
 
   @@map("users")
 }
@@ -372,6 +373,7 @@ model Account {
   transactions Transaction[] @relation("TxAccount")
   cardPayments Transaction[] @relation("TxCard")
   transfersIn  Transaction[] @relation("TxToAccount")
+  recurrences  Recurrence[]
 
   @@index([userId])
   @@map("accounts")
@@ -388,6 +390,7 @@ model Category {
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions Transaction[]
   budgetLines  BudgetLine[]
+  recurrences  Recurrence[]
 
   @@unique([userId, kind, name])
   @@map("categories")
@@ -414,6 +417,9 @@ model Transaction {
   installmentGroupId String? @map("installment_group_id") @db.Uuid
   installmentNumber  Int?    @map("installment_number")
   installmentCount   Int?    @map("installment_count")
+  // Posted by a recurrence: (recurrenceId, recurrenceDate) is unique, so the job never posts an occurrence twice
+  recurrenceId       String?   @map("recurrence_id") @db.Uuid
+  recurrenceDate     DateTime? @map("recurrence_date") @db.Date
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   account     Account      @relation("TxAccount", fields: [accountId], references: [id], onDelete: Restrict)
@@ -421,13 +427,48 @@ model Transaction {
   toAccount   Account?     @relation("TxToAccount", fields: [toAccountId], references: [id], onDelete: Restrict)
   category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   reserveMove ReserveMove? @relation(fields: [reserveMoveId], references: [id], onDelete: Cascade)
+  recurrence  Recurrence?  @relation(fields: [recurrenceId], references: [id], onDelete: SetNull)
 
   @@index([userId, date])
   @@index([accountId])
   @@index([cardId])
   @@index([toAccountId])
   @@index([installmentGroupId])
+  @@unique([recurrenceId, recurrenceDate])
   @@map("transactions")
+}
+
+enum RecurrenceFrequency {
+  MONTHLY
+  WEEKLY
+}
+
+// Recurring INCOME/EXPENSE on an account or card (account = card, like a purchase). The daily job posts every
+// occurrence from nextDate up to today and moves nextDate on; null = past endDate. Posted rows are plain transactions.
+model Recurrence {
+  id          String              @id @default(uuid()) @db.Uuid
+  userId      String              @map("user_id") @db.Uuid
+  accountId   String              @map("account_id") @db.Uuid
+  categoryId  String?             @map("category_id") @db.Uuid
+  kind        TxKind
+  amount      Decimal             @db.Decimal(14, 2)
+  description String
+  note        String?
+  frequency   RecurrenceFrequency
+  startDate   DateTime            @map("start_date") @db.Date
+  endDate     DateTime?           @map("end_date") @db.Date
+  nextDate    DateTime?           @map("next_date") @db.Date
+  paused      Boolean             @default(false)
+  createdAt   DateTime            @default(now()) @map("created_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account      Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  category     Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  transactions Transaction[]
+
+  @@index([userId])
+  @@index([nextDate])
+  @@map("recurrences")
 }
 
 // Q-01: daily FX/BTC quotes cache (global, not per user). Today's row is refreshed in place.
