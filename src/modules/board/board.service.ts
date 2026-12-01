@@ -111,8 +111,10 @@ export async function closeSprint(id: string) {
   return prisma.$transaction(async (tx) => {
     const s = await sprintOr404(tx, id);
     if (s.status !== 'ACTIVE') throw new AppError('Só a sprint ativa pode ser encerrada', 409, 'SPRINT_NOT_ACTIVE');
-    const { count } = await tx.task.updateMany({ where: { sprintId: id, status: { not: 'DONE' } }, data: { sprintId: null, status: 'BACKLOG' } });
-    return { ...toSprintDto(await tx.sprint.update({ where: { id }, data: { status: 'DONE' } })), carriedOver: count };
+    // REVIEW cards stay linked to the closed sprint (awaiting review); only unfinished work goes back.
+    const { count } = await tx.task.updateMany({ where: { sprintId: id, status: { in: ['TODO', 'DOING', 'BACKLOG'] } }, data: { sprintId: null, status: 'BACKLOG' } });
+    const inReview = await tx.task.count({ where: { sprintId: id, status: 'REVIEW' } });
+    return { ...toSprintDto(await tx.sprint.update({ where: { id }, data: { status: 'DONE' } })), carriedOver: count, inReview };
   });
 }
 

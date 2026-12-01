@@ -39,6 +39,16 @@ describe('sprints', () => {
     expect((await act(s.id, 'close')).json().error.code).toBe('SPRINT_NOT_ACTIVE');
   });
 
+  it('close keeps REVIEW cards on the sprint and reports them', async () => {
+    const s = await sprint(1);
+    await act(s.id, 'start');
+    const review = await task({ sprintId: s.id, status: 'REVIEW', difficulty: 'MEDIO' });
+    await task({ sprintId: s.id, status: 'TODO', difficulty: 'FACIL' });
+    await task({ sprintId: s.id, status: 'DOING', difficulty: 'FACIL' });
+    expect((await act(s.id, 'close')).json()).toMatchObject({ status: 'DONE', carriedOver: 2, inReview: 1 });
+    expect((await app.inject({ method: 'GET', url: `/board/tasks/${review.id}`, headers: h })).json()).toMatchObject({ status: 'REVIEW', sprintId: s.id });
+  });
+
   it('history lists closed sprints with delivered tasks by difficulty', async () => {
     const s1 = await sprint(1);
     await act(s1.id, 'start');
