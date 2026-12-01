@@ -5,6 +5,7 @@ import { fromDbDate, monthKey, toDbDate, todayLocal } from '../../shared/dates.j
 import { balanceTowardGoal } from '../reserves/balance.js';
 import { loadWeightSeries } from '../body/weigh-ins.service.js';
 import { totalSats } from '../btc/btc.service.js';
+import { countSessions } from '../training/training.service.js';
 import { customValue, evaluate, monthSummary, type GoalSpec } from './engine.js';
 import type { z } from 'zod';
 import type { createGoalSchema, entrySchema, updateGoalSchema } from './goals.schema.js';
@@ -68,8 +69,11 @@ async function currentValue(userId: string, g: Goal, day: string): Promise<numbe
     }
     case 'BTC_SATS':
       return totalSats(prisma, userId, day);
-    default:
-      return 0; // TRAINING_* (sprint 4) have no module yet
+    case 'TRAINING_JIU':
+    case 'TRAINING_GYM': {
+      const deadline = fromDbDate(g.deadline);
+      return countSessions(userId, g.kind === 'TRAINING_JIU' ? 'JIU' : 'GYM', fromDbDate(g.startDate), day < deadline ? day : deadline);
+    }
   }
 }
 

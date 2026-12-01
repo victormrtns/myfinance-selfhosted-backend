@@ -168,6 +168,13 @@ describe('stress', () => {
     expect(rows).toHaveLength(1);
   });
 
+  it('30 parallel POSTs of the same training day/type leave one row and no 500', async () => {
+    const res = await Promise.all(Array.from({ length: 30 }, (_, i) => req('POST', '/training', { date: '2027-01-04', type: 'JIU', durationMin: 60 + i })));
+    expect(res.filter((r) => r.statusCode !== 200 && r.statusCode !== 201).map((r) => r.body)).toEqual([]);
+    expect(res.filter((r) => r.statusCode === 201)).toHaveLength(1);
+    expect(await prisma.trainingSession.count()).toBe(1);
+  });
+
   it('throughput: 500 mixed requests with bounded concurrency', async () => {
     const acc = await account();
     const { id: reserveId } = await spain();
