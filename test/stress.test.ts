@@ -99,6 +99,68 @@ describe('stress', () => {
     console.log(`[stress e] payments accepted=10/40, after undo+retry debt=${debt.toFixed(2)}`);
   });
 
+  it('parallel payments on ONE invoice never exceed its amount due (uneven amounts)', async () => {
+    const acc = await account();
+    const card = (await req('POST', '/cards', { name: 'Master', closingDay: 5, dueDay: 12, initialDebt: '0' })).json();
+    await req('POST', '/transactions', { cardId: card.id, kind: 'EXPENSE', amount: '123.45', date: '2024-05-03', description: 'x' });
+    const res = await Promise.all(Array.from({ length: 30 }, (_, i) => req('POST', `/cards/${card.id}/invoices/2024-05/payments`,
+      { fromAccountId: acc.id, amount: i % 3 ? '7.77' : '13.01', date: '2024-05-10' })));
+    const codes = res.map((r) => r.statusCode);
+    expect(codes.filter((c) => c !== 201 && c !== 422)).toEqual([]);
+    const inv = (await req('GET', `/cards/${card.id}/invoices/2024-05`)).json();
+    const paid = new Prisma.Decimal(inv.payments);
+    expect(paid.lte('123.45')).toBe(true);
+    expect(new Prisma.Decimal(inv.amountDue).toFixed(2)).toBe(new Prisma.Decimal('123.45').minus(paid).toFixed(2));
+    // Whatever is left is smaller than the smallest attempted payment: nothing that fits was wrongly refused.
+    expect(new Prisma.Decimal(inv.amountDue).lt('7.77')).toBe(true);
+    console.log(`[stress f] one invoice due=123.45: accepted=${codes.filter((c) => c === 201).length}/30 paid=${inv.payments} left=${inv.amountDue}`);
+  });
+
+  it('parallel purchases + payment deletes + new payments keep debt = initial + purchases − payments', async () => {
+    const acc = await account();
+    const card = (await req('POST', '/cards', { name: 'Elo', closingDay: 5, dueDay: 12, initialDebt: '500' })).json();
+    const month = (await req('GET', `/cards/${card.id}/invoices`)).json().at(-1).month;
+    const pay = (amount: string) => req('POST', `/cards/${card.id}/invoices/${month}/payments`, { fromAccountId: acc.id, amount, date: '2026-12-01' });
+    const first = await Promise.all(Array.from({ length: 10 }, () => pay('20')));
+    expect(first.every((r) => r.statusCode === 201)).toBe(true);
+    const res = await Promise.all([
+      ...first.slice(0, 6).map((r) => req('DELETE', `/transactions/${r.json().id}`)),
+      ...Array.from({ length: 30 }, (_, i) => req('POST', '/transactions', { cardId: card.id, kind: 'EXPENSE', amount: '3.33', date: `2026-11-${String(10 + (i % 15)).padStart(2, '0')}`, description: `c${i}` })),
+      ...Array.from({ length: 15 }, () => pay('25')),
+    ]);
+    expect(res.map((r) => r.statusCode).filter((c) => c !== 201 && c !== 204 && c !== 422)).toEqual([]);
+    const sum = async (where: object) => (await prisma.transaction.aggregate({ where, _sum: { amount: true } }))._sum.amount ?? new Prisma.Decimal(0);
+    const purchases = await sum({ accountId: card.id, kind: 'EXPENSE' });
+    const payments = await sum({ cardId: card.id, kind: 'CARD_PAYMENT' });
+    const expected = new Prisma.Decimal(500).plus(purchases).minus(payments);
+    const c = (await req('GET', '/cards')).json()[0];
+    expect(purchases.toFixed(2)).toBe('99.90');
+    expect(c.currentDebt).toBe(expected.toFixed(2));
+    expect((await req('GET', '/debts')).json().total).toBe(expected.toFixed(2));
+    expect(expected.gte(0)).toBe(true);
+    expect((await req('GET', '/accounts')).json()[0].balance).toBe(new Prisma.Decimal(0).minus(payments).toFixed(2));
+    console.log(`[stress g] purchases=${purchases.toFixed(2)} payments=${payments.toFixed(2)} debt=${c.currentDebt} (500 + purchases − payments)`);
+  });
+
+  it('parallel BTC entries and deletes never leave the sats total negative', async () => {
+    const seed = await Promise.all(Array.from({ length: 10 }, () => req('POST', '/btc/entries', { date: '2026-11-01', sats: 100 })));
+    expect(seed.every((r) => r.statusCode === 201)).toBe(true);
+    // 1000 sats; 30 sales of 60, 10 buys of 20 and 10 deletes of the 100-sat buys race each other (interleaved).
+    const ops = Array.from({ length: 50 }, (_, i) => (i % 5 === 1 ? 'buy' : i % 5 === 3 ? 'del' : 'sell'));
+    let d = 0;
+    const res = await Promise.all(ops.map((op) => (op === 'del' ? req('DELETE', `/btc/entries/${seed[d++].json().id}`)
+      : req('POST', '/btc/entries', { date: '2026-11-02', sats: op === 'buy' ? 20 : -60 }))));
+    const codes = res.map((r) => r.statusCode);
+    const n = (op: string, code: number) => codes.filter((c, i) => ops[i] === op && c === code).length;
+    expect(codes.filter((c) => c !== 201 && c !== 204 && c !== 422)).toEqual([]);
+    expect(n('buy', 201)).toBe(10);
+    const total = Number((await prisma.btcEntry.aggregate({ _sum: { sats: true } }))._sum.sats ?? 0n);
+    expect(total).toBeGreaterThanOrEqual(0);
+    expect((await req('GET', '/btc/summary')).json().totalSats).toBe(total);
+    expect(total).toBe(1200 - n('sell', 201) * 60 - n('del', 204) * 100);
+    console.log(`[stress h] sales accepted=${n('sell', 201)}/30 deletes accepted=${n('del', 204)}/10 buys=10/10 final sats=${total}`);
+  });
+
   it('concurrent PUTs of the same weigh-in day leave one row', async () => {
     const res = await Promise.all(Array.from({ length: 30 }, (_, i) => req('PUT', '/body/weigh-ins/2026-12-01', { weightKg: 80 + i / 10 })));
     expect(res.filter((r) => r.statusCode !== 200).map((r) => r.body)).toEqual([]);
