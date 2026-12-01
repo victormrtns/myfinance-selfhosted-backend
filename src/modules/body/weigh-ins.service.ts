@@ -19,7 +19,9 @@ export async function listWeighIns(userId: string, { from, to }: z.infer<typeof 
 export async function upsertWeighIn(userId: string, day: string, input: z.infer<typeof weighInBodySchema>) {
   const date = toDbDate(day);
   const data = { weightKg: input.weightKg, fasting: input.fasting ?? true, note: input.note ?? null };
-  const row = await prisma.weighIn.upsert({ where: { userId_date: { userId, date } }, create: { userId, date, ...data }, update: data });
+  const upsert = () => prisma.weighIn.upsert({ where: { userId_date: { userId, date } }, create: { userId, date, ...data }, update: data });
+  // Prisma's upsert is select-then-insert here: two PUTs of the same day race on the unique key; the loser retries as an update.
+  const row = await upsert().catch((e: { code?: string }) => { if (e.code === 'P2002') return upsert(); throw e; });
   await syncWeightGoalStart(userId);
   return toDto(row);
 }

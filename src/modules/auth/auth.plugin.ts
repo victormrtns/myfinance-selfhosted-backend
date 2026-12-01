@@ -51,11 +51,13 @@ export const authPlugin = fp(async (app: FastifyInstance, opts: { verifyIdToken:
     if (!email || !env.AUTH_ALLOWED_EMAILS.includes(email)) {
       throw new AppError('This e-mail is not allowed', 403, 'FORBIDDEN_EMAIL');
     }
-    const user = await prisma.user.upsert({
+    const upsert = () => prisma.user.upsert({
       where: { email },
       update: { firebaseUid: decoded.uid },
       create: { email, firebaseUid: decoded.uid },
     });
+    // Parallel first requests race on the unique e-mail; the loser retries as an update.
+    const user = await upsert().catch((e: { code?: string }) => { if (e.code === 'P2002') return upsert(); throw e; });
     req.actor = { kind: 'USER', userId: user.id };
   });
 });
