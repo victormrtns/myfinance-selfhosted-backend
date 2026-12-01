@@ -11,6 +11,8 @@ declare global {
 function createPrismaClient(): PrismaClient {
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
+    // Serverless: few connections per instance; Neon's pooler does the rest.
+    max: env.NODE_ENV === 'production' ? 3 : 10,
   });
   
   const adapter = new PrismaPg(pool);
