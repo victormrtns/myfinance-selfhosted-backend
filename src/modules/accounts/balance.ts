@@ -2,7 +2,8 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { ReserveMoveKind, TxKind } from '../../generated/prisma/client.js';
 
 export type Money = string | number | Prisma.Decimal;
-export type BalanceTx = { kind: TxKind; amount: Money; reserveKind?: ReserveMoveKind | null };
+/** `incoming`: a TRANSFER seen from its destination account (it leaves the origin, arrives at the destination). */
+export type BalanceTx = { kind: TxKind; amount: Money; reserveKind?: ReserveMoveKind | null; incoming?: boolean };
 
 /**
  * Signed effect on the account: RESERVE takes its sign from the move (deposit leaves, withdrawal comes back).
@@ -10,7 +11,7 @@ export type BalanceTx = { kind: TxKind; amount: Money; reserveKind?: ReserveMove
  */
 export const signedAmount = (t: BalanceTx): Prisma.Decimal => {
   const a = new Prisma.Decimal(t.amount);
-  if (t.kind === 'INCOME') return a;
+  if (t.kind === 'INCOME' || (t.kind === 'TRANSFER' && t.incoming)) return a;
   if (t.kind === 'RESERVE') return t.reserveKind === 'WITHDRAW' ? a : a.neg(); // DEPOSIT and FX_BUY leave
   return a.neg();
 };

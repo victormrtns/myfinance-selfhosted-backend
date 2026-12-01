@@ -278,4 +278,22 @@ describe('stress', () => {
     expect(final.map((m: { code: string }) => m.code).sort()).toEqual(expected);
     for (const r of rows) expect(final.find((m: { code: string }) => m.code === r.code).unlockedAt).toBe(r.unlockedAt.toISOString());
   });
+
+  it('parallel transfers both ways between two accounts keep the sum of balances constant', async () => {
+    const a = (await req('POST', '/accounts', { name: 'A', initialBalance: '1000' })).json();
+    const b = (await req('POST', '/accounts', { name: 'B', initialBalance: '500' })).json();
+    const res = await pool(60, 20, (i) => req('POST', '/transactions', {
+      kind: 'TRANSFER', amount: `${(i % 7) + 1}.25`, date: '2026-12-01', ...(i % 2 ? { accountId: a.id, toAccountId: b.id } : { accountId: b.id, toAccountId: a.id }),
+    }));
+    expect(res.map((r) => r.statusCode).filter((c) => c !== 201)).toEqual([]);
+    // Delete a third of them concurrently with a fresh batch.
+    await pool(30, 15, (i) => (i % 2 ? req('DELETE', `/transactions/${res[i * 2].json().id}`)
+      : req('POST', '/transactions', { kind: 'TRANSFER', amount: '3.33', date: '2026-12-02', accountId: a.id, toAccountId: b.id })));
+    const list = (await req('GET', '/accounts')).json() as { id: string; balance: string }[];
+    const bal = (id: string) => new Prisma.Decimal(list.find((x) => x.id === id)!.balance);
+    expect(bal(a.id).plus(bal(b.id)).toFixed(2)).toBe('1500.00');
+    const rows = await prisma.transaction.findMany({ where: { kind: 'TRANSFER' } });
+    const intoA = rows.reduce((s, t) => (t.toAccountId === a.id ? s.plus(t.amount) : s.minus(t.amount)), new Prisma.Decimal(1000));
+    expect(bal(a.id).toFixed(2)).toBe(intoA.toFixed(2));
+  });
 });

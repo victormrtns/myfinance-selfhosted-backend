@@ -7,13 +7,18 @@ import type { createAccountSchema, updateAccountSchema } from './accounts.schema
 
 // ponytail: loads every transaction of the account(s) to sum them; a groupBy is the upgrade if this gets slow.
 async function withBalances(rows: Account[]) {
+  const ids = rows.map((a) => a.id);
   const txs = await prisma.transaction.findMany({
-    where: { accountId: { in: rows.map((a) => a.id) } },
-    select: { accountId: true, kind: true, amount: true, reserveMove: { select: { kind: true } } },
+    where: { OR: [{ accountId: { in: ids } }, { toAccountId: { in: ids } }] },
+    select: { accountId: true, toAccountId: true, kind: true, amount: true, reserveMove: { select: { kind: true } } },
   });
+  const of = (id: string) => txs.flatMap((t) => [
+    ...(t.accountId === id ? [{ ...t, reserveKind: t.reserveMove?.kind }] : []),
+    ...(t.toAccountId === id ? [{ ...t, incoming: true }] : []),
+  ]);
   return rows.map((a) => ({
     id: a.id, name: a.name, type: a.type, initialBalance: a.initialBalance.toFixed(2), archived: a.archived,
-    balance: accountBalance(a.initialBalance, txs.filter((t) => t.accountId === a.id).map((t) => ({ ...t, reserveKind: t.reserveMove?.kind }))).toFixed(2),
+    balance: accountBalance(a.initialBalance, of(a.id)).toFixed(2),
   }));
 }
 
@@ -61,7 +66,7 @@ export async function updateAccount(userId: string, id: string, input: z.infer<t
 
 export async function deleteAccount(userId: string, id: string) {
   await getAccount(userId, id);
-  if (await prisma.transaction.count({ where: { accountId: id } })) {
+  if (await prisma.transaction.count({ where: { OR: [{ accountId: id }, { toAccountId: id }] } })) {
     throw new AppError('A conta tem lançamentos; arquive-a', 409, 'ACCOUNT_HAS_TRANSACTIONS');
   }
   await prisma.account.delete({ where: { id } });

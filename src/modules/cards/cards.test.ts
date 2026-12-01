@@ -68,7 +68,7 @@ describe('card purchases', () => {
     expect(r.json()).toEqual({
       id: r.json().id, accountId: null, accountName: null, cardId: c.id, cardName: 'Visa', invoiceMonth: '2024-04',
       categoryId: food.id, categoryName: 'Alimentação', categoryColor: food.color,
-      kind: 'EXPENSE', amount: '42.90', date: '2024-03-11', description: 'Compra', note: null, reserveMoveId: null, reserveKind: null,
+      kind: 'EXPENSE', amount: '42.90', date: '2024-03-11', description: 'Compra', note: null, reserveMoveId: null, reserveKind: null, toAccountId: null, toAccountName: null,
     });
     expect(await balances()).toEqual(['100.00']);
     expect((await json('GET', '/cards'))[0].currentDebt).toBe('42.90');
@@ -168,7 +168,7 @@ describe('invoices and payments', () => {
     expect(r.json()).toEqual({
       id: r.json().id, accountId: acc.id, accountName: 'Nubank', cardId: c.id, cardName: 'Visa', invoiceMonth: '2024-03',
       categoryId: null, categoryName: null, categoryColor: null,
-      kind: 'CARD_PAYMENT', amount: '400.00', date: '2024-03-15', description: 'Fatura Visa', note: null, reserveMoveId: null, reserveKind: null,
+      kind: 'CARD_PAYMENT', amount: '400.00', date: '2024-03-15', description: 'Fatura Visa', note: null, reserveMoveId: null, reserveKind: null, toAccountId: null, toAccountName: null,
     });
     expect(await balances()).toEqual(['1600.00']);
     expect((await json('GET', '/cards'))[0].currentDebt).toBe('900.00');

@@ -13,6 +13,7 @@ import type { createTxSchema, listTxQuery, updateTxSchema } from './transactions
 export const include = {
   account: { select: { name: true, type: true, closingDay: true, dueDay: true } },
   card: { select: { name: true } },
+  toAccount: { select: { name: true } },
   category: { select: { id: true, name: true, color: true } },
   reserveMove: { select: { kind: true } },
 } as const;
@@ -21,6 +22,7 @@ type Row = Prisma.TransactionGetPayload<{ include: typeof include }>;
 /**
  * A card purchase/refund is stored with the card as its account; the DTO shows it as cardId instead.
  * A CARD_PAYMENT has both: accountId = paying account, cardId = card.
+ * A TRANSFER is one row: accountId = origin, toAccountId = destination.
  */
 export const toDto = (t: Row) => {
   const onCard = t.account.type === 'CREDIT_CARD';
@@ -31,6 +33,7 @@ export const toDto = (t: Row) => {
     categoryId: t.categoryId, categoryName: t.category?.name ?? null, categoryColor: t.category?.color ?? null,
     kind: t.kind, amount: t.amount.toFixed(2), date: fromDbDate(t.date), description: t.description, note: t.note,
     reserveMoveId: t.reserveMoveId, reserveKind: t.reserveMove?.kind ?? null,
+    toAccountId: t.toAccountId, toAccountName: t.toAccount?.name ?? null,
   };
 };
 
@@ -53,7 +56,8 @@ async function assertCategory(userId: string, categoryId: string | null | undefi
 export async function listTransactions(userId: string, q: z.infer<typeof listTxQuery>) {
   const rows = await prisma.transaction.findMany({
     where: {
-      userId, accountId: q.accountId, categoryId: q.categoryId, kind: q.kind, ...(q.month && { date: monthRange(q.month) }),
+      userId, categoryId: q.categoryId, kind: q.kind, ...(q.month && { date: monthRange(q.month) }),
+      ...(q.accountId && { OR: [{ accountId: q.accountId }, { toAccountId: q.accountId }] }), // + transfers into it
       ...(q.cardId && { OR: [{ accountId: q.cardId }, { cardId: q.cardId }] }), // purchases/refunds + payments
     },
     include, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
@@ -71,11 +75,13 @@ export async function createTransaction(userId: string, input: z.infer<typeof cr
     return { ...toDto(t), milestone: m.milestone };
   }
   const target = input.cardId ? await usableCard(userId, input.cardId) : await usableAccount(userId, input.accountId!);
+  if (input.toAccountId) await usableAccount(userId, input.toAccountId);
   await assertCategory(userId, input.categoryId, input.kind);
   const t = await prisma.transaction.create({
     data: {
       userId, accountId: target.id, categoryId: input.categoryId ?? null, kind: input.kind, amount: input.amount,
-      date: toDbDate(input.date), description: input.description!, note: input.note ?? null,
+      date: toDbDate(input.date), description: input.description ?? 'Transferência', note: input.note ?? null,
+      toAccountId: input.toAccountId ?? null,
     },
     include,
   });
@@ -86,6 +92,11 @@ export async function updateTransaction(userId: string, id: string, input: z.inf
   const cur = await getTx(userId, id);
   if (cur.kind === 'RESERVE') throw new AppError('Edite pela reserva: apague e lance de novo', 409, 'EDIT_IN_RESERVE');
   if (cur.kind === 'CARD_PAYMENT') throw new AppError('Pagamento de fatura não é editável: apague e pague de novo', 409, 'EDIT_CARD_PAYMENT');
+  if (cur.kind === 'TRANSFER') {
+    if (input.kind || input.cardId || input.categoryId) throw new BadRequestError('Transferência só muda contas, valor, data, descrição e nota');
+    if ((input.accountId ?? cur.accountId) === (input.toAccountId ?? cur.toAccountId)) throw new BadRequestError('Origem e destino devem ser contas diferentes');
+    if (input.toAccountId && input.toAccountId !== cur.toAccountId) await usableAccount(userId, input.toAccountId);
+  } else if (input.toAccountId) throw new BadRequestError('Só para transferência');
   if (input.accountId && input.accountId !== cur.accountId) await usableAccount(userId, input.accountId);
   if (input.cardId && input.cardId !== cur.accountId) await usableCard(userId, input.cardId);
   await assertCategory(userId, input.categoryId !== undefined ? input.categoryId : cur.categoryId, input.kind ?? cur.kind, input.categoryId != null && input.categoryId !== cur.categoryId); // keep editing old rows of a since-archived category
