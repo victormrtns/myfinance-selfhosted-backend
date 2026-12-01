@@ -85,12 +85,14 @@ export async function deleteTransaction(userId: string, id: string) {
 }
 
 export async function summary(userId: string, month = monthKey(todayLocal())) {
-  const rows = await prisma.transaction.findMany({ where: { userId, date: monthRange(month) }, include });
-  // Streak: income − expense per month, up to the queried one.
-  const history = await prisma.transaction.findMany({
-    where: { userId, kind: { in: ['INCOME', 'EXPENSE'] }, date: { lt: monthRange(month).lt } },
-    select: { kind: true, amount: true, date: true },
-  });
+  const [rows, history] = await Promise.all([
+    prisma.transaction.findMany({ where: { userId, date: monthRange(month) }, include }),
+    // Streak: income − expense per month, up to the queried one.
+    prisma.transaction.findMany({
+      where: { userId, kind: { in: ['INCOME', 'EXPENSE'] }, date: { lt: monthRange(month).lt } },
+      select: { kind: true, amount: true, date: true },
+    }),
+  ]);
   const nets = new Map<string, Prisma.Decimal>();
   for (const t of history) {
     const m = monthKey(fromDbDate(t.date));

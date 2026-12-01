@@ -48,17 +48,20 @@ export async function kcalTargetOn(userId: string, day: string): Promise<number 
 
 export async function bodySummary(userId: string) {
   const today = todayLocal();
-  const g = await getGoalByKind(userId, 'WEIGHT');
+  const [g, rows, series, kcalTargetToday] = await Promise.all([
+    getGoalByKind(userId, 'WEIGHT'),
+    prisma.bodyCheckIn.findMany({ where: { userId }, orderBy: { date: 'asc' } }),
+    loadWeightSeries(userId),
+    kcalTargetOn(userId, today),
+  ]);
   const goal = { targetKg: g.target.toNumber(), deadline: fromDbDate(g.deadline) };
-  const rows = await prisma.bodyCheckIn.findMany({ where: { userId }, orderBy: { date: 'asc' } });
   const dtos = rows.map(toDto);
-  const series = await loadWeightSeries(userId);
   const s = weightSummary({ today, goal, checkIns: series });
   const bodyFat = new Map(dtos.map((c) => [c.date, c.bodyFatPct]));
   return {
     latest: dtos[dtos.length - 1] ?? null,
     currentKg: s.latestKg,
-    kcalTargetToday: await kcalTargetOn(userId, today),
+    kcalTargetToday,
     goal,
     remainingKg: s.remainingKg,
     monthsLeft: s.monthsLeft,

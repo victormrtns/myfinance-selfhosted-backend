@@ -1,5 +1,6 @@
 import { buildApp } from '../src/app.js';
 import { prisma } from '../src/shared/db/prisma.js';
+import { clearKnownUsers } from '../src/modules/auth/auth.plugin.js';
 
 // Fake Firebase: the token string is "test:<email>"
 export const verifyIdToken = async (token: string) => {
@@ -20,4 +21,5 @@ export async function resetDb() {
   // Not TRUNCATE ... users CASCADE: that would also wipe the seeded TACO rows in `foods`.
   await prisma.food.deleteMany({ where: { source: 'CUSTOM' } });
   await prisma.user.deleteMany();
+  clearKnownUsers();
 }

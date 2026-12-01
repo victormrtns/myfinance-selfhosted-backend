@@ -21,7 +21,10 @@ const fixedGoals = (today: string, firstWeight: { date: string; weightKg: number
 ];
 
 /** Creates settings, the five fixed goals and the Spain reserve exactly once per user. */
+// Users already seeded on this warm instance: skip the seeding transaction on every GET.
+const seeded = new Set<string>();
 export async function ensureGoals(userId: string) {
+  if (seeded.has(userId)) return;
   await prisma.$transaction(async (tx) => {
     await tx.userSettings.createMany({ data: [{ userId, spainDate: toDbDate(DEFAULT_SPAIN_DATE) }], skipDuplicates: true });
     // Claiming the flag row-locks it: a parallel first call waits here and then sees goalsSeeded = true.
@@ -41,6 +44,7 @@ export async function ensureGoals(userId: string) {
       }
     }
   });
+  seeded.add(userId);
 }
 
 const toSpec = (g: Goal): GoalSpec => ({

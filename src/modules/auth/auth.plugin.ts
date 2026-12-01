@@ -17,6 +17,12 @@ declare module 'fastify' {
   }
 }
 
+// uid:email → userId. The user row only needs writing once per warm instance, not on every request.
+// ponytail: unbounded, fine for a single-user allowlist; an LRU if the allowlist ever grows large.
+const knownUsers = new Map<string, string>();
+/** For tests that delete users between cases. */
+export const clearKnownUsers = () => knownUsers.clear();
+
 const bearer = (req: FastifyRequest): string | null => {
   const [scheme, token] = (req.headers.authorization ?? '').split(' ');
   return scheme?.toLowerCase() === 'bearer' && token ? token : null;
@@ -51,6 +57,12 @@ export const authPlugin = fp(async (app: FastifyInstance, opts: { verifyIdToken:
     if (!email || !env.AUTH_ALLOWED_EMAILS.includes(email)) {
       throw new AppError('This e-mail is not allowed', 403, 'FORBIDDEN_EMAIL');
     }
+    const cacheKey = `${decoded.uid}:${email}`;
+    const cached = knownUsers.get(cacheKey);
+    if (cached) {
+      req.actor = { kind: 'USER', userId: cached };
+      return;
+    }
     const upsert = () => prisma.user.upsert({
       where: { email },
       update: { firebaseUid: decoded.uid },
@@ -58,6 +70,7 @@ export const authPlugin = fp(async (app: FastifyInstance, opts: { verifyIdToken:
     });
     // Parallel first requests race on the unique e-mail; the loser retries as an update.
     const user = await upsert().catch((e: { code?: string }) => { if (e.code === 'P2002') return upsert(); throw e; });
+    knownUsers.set(cacheKey, user.id);
     req.actor = { kind: 'USER', userId: user.id };
   });
 });
