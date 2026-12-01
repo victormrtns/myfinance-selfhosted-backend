@@ -16,6 +16,8 @@ import { accountRoutes } from './modules/accounts/accounts.routes.js';
 import { categoryRoutes } from './modules/categories/categories.routes.js';
 import { transactionRoutes } from './modules/transactions/transactions.routes.js';
 import { cardRoutes } from './modules/cards/cards.routes.js';
+import { quoteRoutes } from './modules/quotes/quotes.routes.js';
+import { btcRoutes } from './modules/btc/btc.routes.js';
 
 export const API_VERSION = '2027.1';
 
@@ -51,5 +53,7 @@ export async function buildApp(deps: { verifyIdToken?: VerifyIdToken } = {}): Pr
   await app.register(categoryRoutes);
   await app.register(transactionRoutes);
   await app.register(cardRoutes);
+  await app.register(quoteRoutes);
+  await app.register(btcRoutes);
   return app;
 }

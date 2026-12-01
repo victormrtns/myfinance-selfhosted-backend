@@ -4,6 +4,7 @@ import { BadRequestError, NotFoundError } from '../../shared/errors/index.js';
 import { fromDbDate, monthKey, toDbDate, todayLocal } from '../../shared/dates.js';
 import { balanceTowardGoal } from '../reserves/balance.js';
 import { loadWeightSeries } from '../body/weigh-ins.service.js';
+import { totalSats } from '../btc/btc.service.js';
 import { customValue, evaluate, monthSummary, type GoalSpec } from './engine.js';
 import type { z } from 'zod';
 import type { createGoalSchema, entrySchema, updateGoalSchema } from './goals.schema.js';
@@ -65,8 +66,10 @@ async function currentValue(userId: string, g: Goal, day: string): Promise<numbe
       const rows = await prisma.goalEntry.findMany({ where: { goalId: g.id, date: { lte: toDbDate(day) } }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] });
       return customValue(g.aggregation, g.startValue.toNumber(), rows.map(toEntryDto));
     }
+    case 'BTC_SATS':
+      return totalSats(prisma, userId, day);
     default:
-      return 0; // BTC_SATS (sprint 3) and TRAINING_* (sprint 4) have no module yet
+      return 0; // TRAINING_* (sprint 4) have no module yet
   }
 }
 
