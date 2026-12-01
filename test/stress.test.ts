@@ -71,6 +71,34 @@ describe('stress', () => {
     expect(accBalance).toBe('-170.00');
   });
 
+  it('40 parallel payments on the same debt never overpay, across two invoices of the card', async () => {
+    const acc = await account();
+    const card = (await req('POST', '/cards', { name: 'Visa', closingDay: 10, dueDay: 17 })).json();
+    await req('POST', '/transactions', { cardId: card.id, kind: 'EXPENSE', amount: '100', date: '2024-03-05', description: 'x' });
+    // March owes 100 and carries it into April: both invoices show the same 100, only 10 payments of 10 can fit in total.
+    const res = await Promise.all(Array.from({ length: 40 }, (_, i) => req('POST', `/cards/${card.id}/invoices/${i % 2 ? '2024-03' : '2024-04'}/payments`,
+      { fromAccountId: acc.id, amount: '10', date: '2024-03-15' })));
+    const codes = res.map((r) => r.statusCode);
+    expect(codes.filter((c) => c !== 201 && c !== 422)).toEqual([]);
+    expect(codes.filter((c) => c === 201)).toHaveLength(10);
+    const paid = await prisma.transaction.aggregate({ where: { kind: 'CARD_PAYMENT', cardId: card.id }, _sum: { amount: true } });
+    expect(paid._sum.amount!.toFixed(2)).toBe('100.00');
+    expect((await req('GET', '/debts')).json().total).toBe('0.00');
+    expect((await req('GET', '/accounts')).json()[0].balance).toBe('-100.00');
+
+    // Undo half while paying again: every delete frees room, the debt never goes below zero.
+    const ok = res.filter((r) => r.statusCode === 201).map((r) => r.json().id);
+    const again = await Promise.all([
+      ...ok.slice(0, 5).map((id) => req('DELETE', `/transactions/${id}`)),
+      ...Array.from({ length: 20 }, () => req('POST', `/cards/${card.id}/invoices/2024-03/payments`, { fromAccountId: acc.id, amount: '10', date: '2024-03-16' })),
+    ]);
+    expect(again.map((r) => r.statusCode).filter((c) => c !== 201 && c !== 204 && c !== 422)).toEqual([]);
+    const debt = Number((await req('GET', '/debts')).json().total);
+    expect(debt).toBeGreaterThanOrEqual(0);
+    expect((await req('GET', '/accounts')).json()[0].balance).toBe((debt - 100).toFixed(2)); // account and card always agree
+    console.log(`[stress e] payments accepted=10/40, after undo+retry debt=${debt.toFixed(2)}`);
+  });
+
   it('concurrent PUTs of the same weigh-in day leave one row', async () => {
     const res = await Promise.all(Array.from({ length: 30 }, (_, i) => req('PUT', '/body/weigh-ins/2026-12-01', { weightKg: 80 + i / 10 })));
     expect(res.filter((r) => r.statusCode !== 200).map((r) => r.body)).toEqual([]);
