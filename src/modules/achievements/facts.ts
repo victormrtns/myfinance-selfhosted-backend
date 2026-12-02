@@ -4,7 +4,7 @@ import { prisma } from '../../shared/db/prisma.js';
 import { addDays, daysInRange, fromDbDate, monthKey, toDbDate, todayLocal, weekStart } from '../../shared/dates.js';
 import { mergeWeightSeries } from '../body/weight-series.js';
 import { dayQualifies, streakOf, type DayFacts } from '../diet/day-status.js';
-import { customValue, expectedToDate, goalStatus, isDecreasing, monthlyPace, progressPct, type GoalSpec } from '../goals/engine.js';
+import { customValue, expectedToDate, hasData, goalStatus, isDecreasing, monthlyPace, progressPct, type GoalSpec } from '../goals/engine.js';
 import { toSpec } from '../goals/goals.service.js';
 import { getQuote, getQuoteOn, type Pair } from '../quotes/quotes.service.js';
 import { eurRate } from '../reserves/balance.js';
@@ -240,7 +240,8 @@ export async function loadFacts(userId: string, opts: { fresh?: boolean } = {}, 
   };
   const onPace = (g: Goal, upTo: string) => {
     const v = valueAt(g, upTo);
-    return v !== null && goalStatus(toSpec(g), v, upTo) !== 'BEHIND';
+    const n = g.kind === 'CUSTOM' ? entries.filter((e) => e.goalId === g.id && e.date <= upTo).length : 0;
+    return hasData(g.kind, v, n) && v !== null && goalStatus(toSpec(g), v, upTo) !== 'BEHIND';
   };
   const reached = (g: Goal) => {
     const v = valueAt(g, today), spec = toSpec(g);

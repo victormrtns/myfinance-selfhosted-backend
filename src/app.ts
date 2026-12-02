@@ -51,8 +51,8 @@ export async function buildApp(deps: { verifyIdToken?: VerifyIdToken } = {}): Pr
   const app = Fastify({ logger: env.NODE_ENV === 'test' ? false : { level: isProduction ? 'info' : 'debug' }, trustProxy: true });
 
   // Single user: a plain per-IP limit is enough.
-  // The browser tests reload every screen twice in a minute (~600 calls); production keeps 300.
-  await app.register(rateLimit, { max: verifyIdToken === e2eVerifier ? 5_000 : 300, timeWindow: 60_000 });
+  // The browser tests reload every screen twice in a minute (~600 calls); production allows 1,200 per minute (a page load fires many calls).
+  await app.register(rateLimit, { max: verifyIdToken === e2eVerifier ? 5_000 : 1_200, timeWindow: 60_000 });
   await app.register(helmet);
   await app.register(cors, {
     origin: (origin, cb) => cb(null, !origin || env.ALLOWED_ORIGINS.includes(origin)),

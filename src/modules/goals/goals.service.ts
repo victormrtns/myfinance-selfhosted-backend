@@ -6,7 +6,7 @@ import { goalReserveValue } from '../reserves/balance.js';
 import { loadWeightSeries } from '../body/weigh-ins.service.js';
 import { totalSats } from '../btc/btc.service.js';
 import { countSessions } from '../training/training.service.js';
-import { customValue, evaluate, monthSummary, type GoalSpec } from './engine.js';
+import { customValue, evaluate, hasData, monthSummary, type GoalSpec } from './engine.js';
 import type { z } from 'zod';
 import type { createGoalSchema, entrySchema, updateGoalSchema } from './goals.schema.js';
 
@@ -90,8 +90,11 @@ async function goalView(userId: string, g: Goal, today: string) {
   const spec = toSpec(g);
   const spain = g.kind === 'SPAIN_RESERVE' ? await spainParts(g, today) : null;
   const current = spain ? spain.current : await currentValue(userId, g, today);
+  const entries = g.kind === 'CUSTOM' ? await prisma.goalEntry.count({ where: { goalId: g.id, date: { lte: toDbDate(today) } } }) : 0;
+  const progress = evaluate(spec, current ?? spec.startValue, today);
   return {
-    id: g.id, title: g.title, unit: g.unit, aggregation: g.aggregation, ...spec, ...evaluate(spec, current ?? spec.startValue, today), current,
+    id: g.id, title: g.title, unit: g.unit, aggregation: g.aggregation, ...spec, ...progress,
+    status: hasData(g.kind, current, entries) ? progress.status : ('NO_DATA' as const), current,
     ...(spain && { reserve: spain.reserve }),
   };
 }
@@ -102,7 +105,7 @@ export async function listGoals(userId: string) {
   const rows = await prisma.goal.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } });
   rows.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)); // stable: customs keep creation order
   const goals = await Promise.all(rows.map((g) => goalView(userId, g, today)));
-  return { month: monthKey(today), ...monthSummary(goals.filter((g) => g.current !== null).map((g) => g.status)), goals };
+  return { month: monthKey(today), ...monthSummary(goals.map((g) => g.status)), goals };
 }
 
 async function getGoal(userId: string, id: string) {

@@ -1,7 +1,7 @@
 import type { GoalAggregation, GoalKind } from '../../generated/prisma/client.js';
 import { toDbDate } from '../../shared/dates.js';
 
-export type GoalStatus = 'AHEAD' | 'ON_TRACK' | 'BEHIND';
+export type GoalStatus = 'AHEAD' | 'ON_TRACK' | 'BEHIND' | 'NO_DATA';
 export type GoalSpec = { kind: GoalKind; target: number; startValue: number; startDate: string; deadline: string; deadlineMax: string | null };
 export type GoalProgress = {
   current: number; expected: number; status: GoalStatus; progressPct: number;
@@ -71,4 +71,12 @@ export function evaluate(g: GoalSpec, current: number, today: string): GoalProgr
   };
 }
 
-export const monthSummary = (statuses: GoalStatus[]) => ({ onPace: statuses.filter((s) => s !== 'BEHIND').length, total: statuses.length });
+/** A goal with no data point yet (no weigh-in, no entries, zero sessions/sats/reserve) says nothing about pace. */
+export const hasData = (kind: GoalKind, current: number | null, entryCount: number) =>
+  current !== null && (kind === 'WEIGHT' || (kind === 'CUSTOM' ? entryCount > 0 : current > 0));
+
+/** NO_DATA goals are left out of both counts. */
+export const monthSummary = (statuses: GoalStatus[]) => {
+  const counted = statuses.filter((s) => s !== 'NO_DATA');
+  return { onPace: counted.filter((s) => s !== 'BEHIND').length, total: counted.length };
+};

@@ -95,5 +95,6 @@ describe('evaluate and monthSummary', () => {
   it('counts AHEAD and ON_TRACK as on pace', () => {
     expect(monthSummary(['AHEAD', 'ON_TRACK', 'BEHIND'])).toEqual({ onPace: 2, total: 3 });
     expect(monthSummary([])).toEqual({ onPace: 0, total: 0 });
+    expect(monthSummary(['ON_TRACK', 'NO_DATA', 'NO_DATA'])).toEqual({ onPace: 1, total: 1 });
   });
 });

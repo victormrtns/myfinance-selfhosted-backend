@@ -29,7 +29,16 @@ describe('goals', () => {
     const r = await getGoals();
     expect(r.month).toBe(monthKey(todayLocal()));
     expect(r.goals.find((g: { kind: string }) => g.kind === 'WEIGHT').current).toBeNull();
-    expect(r.total).toBe(4);
+    expect(r.total).toBe(0); // fresh user: nothing has data yet, so nothing is "on pace"
+    expect(r.onPace).toBe(0);
+    expect(r.goals.map((g: { status: string }) => g.status)).toEqual(Array(5).fill('NO_DATA'));
+  });
+
+  it('a goal with data counts again once it has a data point', async () => {
+    await app.inject({ method: 'POST', url: '/body/check-ins', headers: h, payload: { date: todayLocal(), weightKg: 85, kcalTarget: 2200 } });
+    const r = await getGoals();
+    expect(r.goals.find((g: { kind: string }) => g.kind === 'WEIGHT').status).not.toBe('NO_DATA');
+    expect(r.total).toBe(1);
   });
 
   it('weight goal starts at the first check-in and reads the latest one', async () => {
