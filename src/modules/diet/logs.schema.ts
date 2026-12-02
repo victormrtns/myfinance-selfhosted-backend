@@ -17,3 +17,4 @@ export const updateLogSchema = z.object({ meal: mealEnum.optional(), ...amount }
   .refine((v) => !(v.grams !== undefined && v.quantity !== undefined), 'Informe grams ou quantity (apenas um)');
 export const settingsSchema = z.object({ marginPct: z.number().min(0).max(30) });
 export const monthQuery = z.object({ month: month.optional() });
+export const historyQuery = z.object({ date: day.optional(), weeks: z.coerce.number().int().min(1).max(52).default(12) });

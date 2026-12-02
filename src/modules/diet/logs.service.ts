@@ -5,6 +5,7 @@ import * as dates from '../../shared/dates.js';
 import { getUsableFood } from './foods.service.js';
 import { kcalTargetOn } from '../body/body.service.js';
 import { dayStatus, streakOf, monthPct, type DayFacts } from './day-status.js';
+import { dietHistory, historyFrom } from './diet-history.js';
 import { MEALS } from './logs.schema.js';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -94,6 +95,17 @@ export async function factsFor(userId: string, from: string, to: string): Promis
       kcalTarget: target?.kcalTarget ?? null,
     };
   });
+}
+
+export async function getHistory(userId: string, date: string, weeks: number) {
+  const from = historyFrom(date, weeks);
+  const [facts, marginPct, logs] = await Promise.all([
+    from <= date ? factsFor(userId, from, date) : [],
+    getMargin(userId),
+    prisma.foodLog.groupBy({ by: ['date'], where: { userId, date: { gte: dates.toDbDate(from), lte: dates.toDbDate(date) } }, _sum: { protein: true } }),
+  ]);
+  const protein = new Map(logs.map((l) => [dates.fromDbDate(l.date), l._sum.protein ?? 0]));
+  return dietHistory(facts.map((f) => ({ ...f, protein: protein.get(f.date) ?? 0 })), dates.todayLocal(), marginPct, date, weeks);
 }
 
 export async function getDay(userId: string, date: string) {

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { createLogSchema, updateLogSchema, settingsSchema, monthQuery, mealEnum, day } from './logs.schema.js';
+import { createLogSchema, updateLogSchema, settingsSchema, monthQuery, historyQuery, mealEnum, day } from './logs.schema.js';
+import { todayLocal } from '../../shared/dates.js';
 import * as svc from './logs.service.js';
 
 const idParam = z.object({ id: z.string().uuid() });
@@ -18,6 +19,10 @@ export async function logRoutes(app: FastifyInstance) {
     return reply.code(201).send(await svc.repeatYesterday(req.actor.userId, p.date, p.meal));
   });
   app.get('/diet/streak', async (req) => svc.getStreak(req.actor.userId, monthQuery.parse(req.query).month));
+  app.get('/diet/history', async (req) => {
+    const q = historyQuery.parse(req.query);
+    return svc.getHistory(req.actor.userId, q.date ?? todayLocal(), q.weeks);
+  });
   app.get('/diet/settings', async (req) => ({ marginPct: await svc.getMargin(req.actor.userId) }));
   app.put('/diet/settings', async (req) => svc.setMargin(req.actor.userId, settingsSchema.parse(req.body).marginPct));
 }
