@@ -1,167 +1,74 @@
-# Recta Backend
+# MaiLaife API
 
-Backend for Recta — personal finance app with household collaboration. **Open source & self-hostable.**
+API do **MaiLaife**, app pessoal (um usuário) de metas de 2027: reserva para a Espanha em reais e euros, bitcoin, finanças, treinos, dieta e corpo, com medalhas.
 
-## About this project
+Produção: https://mailaife-api.vercel.app · Frontend: [myfinance-selfhosted-frontend](https://github.com/victormrtns/myfinance-selfhosted-frontend)
 
-Recta is an open source personal finance manager. This repository is the public backend: **anyone can self-host it**, fork it, submit pull requests, or build on top of it. Submitting PRs or contributing does **not** guarantee that any feature or change will be incorporated into the hosted product at [recta.app](https://recta.app). The maintainers decide what is merged and what is shipped on recta.app.
+## Stack
 
-This project is maintained by [PrimoDev](https://www.oprimo.dev).
+- Node 20+, TypeScript, **Fastify 4**, **Zod**
+- **Prisma 7** (cliente gerado em `src/generated/prisma`, adapter `pg`) sobre **PostgreSQL**
+- Autenticação: Firebase ID token (login Google), restrita a uma lista de e-mails
+- Testes: **Vitest** com `app.inject`, contra um Postgres real
+- Hospedagem: Vercel (função em `api/index.js`, região `gru1`) + Neon (Postgres)
 
-**Other part of the project:** [recta-selfhosted-frontend](https://github.com/oprimodev/recta-selfhosted-frontend) — web app (React/Vite).
+## Módulos (`src/modules`)
 
-## Tech stack
+| Área | Módulos |
+|---|---|
+| Metas e painel | `goals`, `achievements` (89 medalhas), `reports` (mês, metas, finanças) |
+| Reserva e investimentos | `reserves` (BRL e EUR, câmbio), `contributions` (aporte mínimo), `btc`, `portfolio`, `quotes` |
+| Finanças | `accounts`, `transactions` (transferências), `cards` (fatura, parcelas), `budget`, `categories`, `recurrences` |
+| Saúde | `training` (+ progresso), `diet` (+ histórico), `body` |
+| Outros | `auth`, `privacy` (WebAuthn/PIN para revelar valores), `board` (sprints e tasks) |
 
-- **Node.js** 20+
-- **Fastify** – REST API
-- **PostgreSQL** – database
-- **Prisma** – ORM
-- **Firebase Admin** – auth (Google, Apple, email)
-- **Zod** – validation
-
-## Hosting (self-hosted)
-
-You can run this backend on any Node.js host. Some options:
-
-- **[Railway](https://railway.app)** – simple deploy, PostgreSQL add-on, cron support
-- **[Render](https://render.com)** – free tier, PostgreSQL, background workers
-- **[Fly.io](https://fly.io)** – global regions, PostgreSQL via Supabase or external
-- **[DigitalOcean App Platform](https://www.digitalocean.com/products/app-platform)** – managed app + DB
-- **VPS** (Hetzner, Linode, etc.) – run `npm run start` behind Nginx and use a managed PostgreSQL (e.g. Supabase, Neon, or self-hosted)
-
-Set `DATABASE_URL`, pick an [auth mode](#auth-mode) and, in production, `ALLOWED_ORIGINS` and optionally `SWAGGER_USERNAME`/`SWAGGER_PASSWORD`. For recurring transactions, schedule `npm run cron:process-recurrences` once per day (cron job or Railway cron).
-
-You don't need Firebase to run a working instance — `local` auth mode plus PostgreSQL is enough.
-
-## How to run
-
-### Prerequisites
-
-- Node.js 20+
-- PostgreSQL 16+
-- Firebase project with Authentication enabled
-
-### 1. Install dependencies
+## Como rodar
 
 ```bash
 npm install
+cp .env.example .env          # preencha as variáveis abaixo
+npx prisma migrate deploy
+npm run dev                   # http://localhost:3000, GET /health
 ```
 
-### 2. Environment variables
+Variáveis (nomes; nunca commite valores):
 
-```bash
-cp env.example .env
-```
-
-Edit `.env`:
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `DATABASE_URL` | Yes | PostgreSQL URL, e.g. `postgresql://user:password@localhost:5432/recta` |
-| `AUTH_MODE` | Yes | `local` (no Firebase) or `firebase` (default). See below. |
-
-#### Auth mode
-
-Choose how users sign in via `AUTH_MODE`:
-
-- **`local`** (recommended for self-host) — no third-party auth. The backend issues and verifies its
-  own JWTs for email/password login. Requires `AUTH_JWT_SECRET` (min 32 chars; generate with
-  `openssl rand -base64 48`). Optional: `AUTH_TOKEN_TTL_HOURS` (default 720 = 30 days),
-  `AUTH_REQUIRE_EMAIL_VERIFICATION` (default `false`). No Firebase setup needed.
-- **`firebase`** (default) — Google/Apple/Email sign-in via Firebase. Provide credentials with one of
-  the two options below. Optionally set the public `AUTH_FIREBASE_WEB_API_KEY` so `GET /auth/config`
-  hands the client your web config.
-
-Clients call `GET /auth/config` (public) to discover the mode before showing a login screen.
-
-**Firebase – option A (file):**
-
-- Create a [service account](https://console.firebase.google.com/project/_/settings/serviceaccounts/adminsdk) and download the JSON.
-- Save it in the project (e.g. `firebase-service-account.json`) and **do not commit** it.
-- In `.env`: `GOOGLE_APPLICATION_CREDENTIALS=./firebase-service-account.json`
-
-**Firebase – option B (env vars):**
-
-- In `.env` set: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (private key with `\n` for newlines).
-
-Other optional vars: `PORT` (default 3000), `REDIS_URL`, `SWAGGER_USERNAME`/`SWAGGER_PASSWORD`, `ALLOWED_ORIGINS`, `FIRST_RUN`. See `env.example`.
-
-> In production use `npm run db:deploy` (not `db:migrate`) to apply migrations, or set `FIRST_RUN=true` on the first boot to run them automatically, then remove it.
-
-### 3. Run migrations
-
-```bash
-npm run db:migrate
-```
-
-### 4. Start the server
-
-**Development:**
-
-```bash
-npm run dev
-```
-
-**Production:**
-
-```bash
-npm run build
-npm run start
-```
-
-API at `http://localhost:3000`. Swagger docs (when enabled): `http://localhost:3000/docs`.
-
-### 5. Verify
-
-```bash
-curl http://localhost:3000/health
-```
-
-Returns `{ status, timestamp, uptime, apiVersion, minClientVersion }`. `apiVersion` is the self-host
-contract: clients compare it against the official contract to detect a backend that has fallen behind.
-If your instance reports an older `apiVersion` than the app expects, pull the latest code and redeploy
-so the schema and endpoints stay in sync.
+| Variável | Uso |
+|---|---|
+| `DATABASE_URL` | Postgres |
+| `AUTH_ALLOWED_EMAILS` | e-mails que podem entrar |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | validar o token do Firebase |
+| `ALLOWED_ORIGINS` | CORS (origem do frontend) |
+| `CRON_SECRET` | protege `/cron/recurrences` |
+| `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` | modo privacidade (rpId = domínio do frontend) |
+| `E2E_FAKE_AUTH` | só local, para os testes de navegador; o app recusa subir com ela em produção |
 
 ## Scripts
 
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Dev server with hot reload |
-| `npm run build` | Production build |
-| `npm run start` | Run production build |
-| `npm run db:migrate` | Run migrations (dev) |
-| `npm run db:deploy` | Run migrations (production) |
-| `npm run db:studio` | Open Prisma Studio |
-| `npm run db:generate` | Generate Prisma Client |
-| `npm run lint` | Lint |
-| `npm run typecheck` | Type check |
+| Comando | O que faz |
+|---|---|
+| `npm run dev` | servidor com reload |
+| `npm test` | suíte completa (usa `TEST_DATABASE_URL` se definida) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run build` / `npm start` | build e execução |
+| `npm run e2e:server` | API local em modo de teste para o Playwright do frontend |
 
-## Recurring transactions (cron)
+## Regras de produção
 
-To process recurring transactions daily, run as a cron job:
+O app está em uso real desde 01/12/2026. A cada deploy:
 
-```bash
-npm run build
-npm run cron:process-recurrences
-```
+1. Migrations só aditivas (tabela nova, coluna nullable ou com default, valor novo de enum).
+2. Branch de backup no Neon e ensaio da migration numa branch descartável.
+3. Suíte completa verde e `npm run e2e` no frontend.
+4. `npx prisma migrate deploy` no banco de produção, `npx vercel deploy --prod`.
+5. Smoke test (`/health`, rotas novas respondem 401 sem login) e conferência das contagens.
 
-Schedule this once per day (cron, systemd, or your host’s scheduler).
+## Job diário
 
-## Project structure
+`vercel.json` agenda `GET /cron/recurrences` todo dia às 9h (`Authorization: Bearer $CRON_SECRET`). É idempotente: lança as recorrências do dia sem duplicar.
 
-```
-src/
-├── app.ts              # Fastify app
-├── index.ts            # Entry point
-├── modules/            # API modules (auth, users, households, accounts, transactions, etc.)
-├── shared/
-│   ├── config/         # env, Firebase
-│   ├── db/             # Prisma & migrations
-│   ├── middleware/     # Auth & authorization
-│   └── utils/
-└── jobs/               # Cron (e.g. processRecurrences)
-```
+## Documentação
 
-## License
-
-MIT
+- `docs/backlog/` — backlog e replanejamentos
+- `docs/superpowers/plans/` e `specs/` — planos e decisões de cada sprint
+- Design: `docs/design-system/` no repositório do frontend
