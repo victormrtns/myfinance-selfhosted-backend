@@ -1,6 +1,3 @@
-// Prisma schema for Recta - Personal Finance Backend
-// Designed for PostgreSQL with explicit authorization model
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -10,496 +7,604 @@ datasource db {
   provider = "postgresql"
 }
 
-// ============================================================================
-// USER & AUTHENTICATION
-// ============================================================================
-
 model User {
   id          String   @id @default(uuid()) @db.Uuid
-  firebaseUid String   @unique @map("firebase_uid")
   email       String   @unique
+  firebaseUid String   @unique @map("firebase_uid")
   createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
 
-  // User preferences
-  displayName                 String?   @map("display_name")
-  isPremium                   Boolean   @default(true) @map("is_premium")
-  onboardingCompleted         Boolean   @default(false) @map("onboarding_completed")
-  onboardingRestartedAt       DateTime? @map("onboarding_restarted_at")
-  theme                       String?   @default("light") // 'light' | 'dark'
-  baseCurrency                String?   @default("BRL") @map("base_currency") @db.VarChar(3)
-  locale                      String?   @default("pt-BR") @db.VarChar(10)
-  country                     String?   @db.VarChar(2)
-  referralCode                String?   @map("referral_code") @db.VarChar(20)
-  dashboardPreferences        Json?     @map("dashboard_preferences")
-  lastRecurringProcessedMonth String?   @map("last_recurring_processed_month") @db.VarChar(7)
-  lastRecurringProcessedAt    DateTime? @map("last_recurring_processed_at")
-  preferencesUpdatedAt        DateTime? @map("preferences_updated_at")
-
-  // Relations
-  householdMembers         HouseholdMember[]
-  householdInvitesSent     HouseholdInvite[] @relation("Inviter")
-  householdInvitesReceived HouseholdInvite[] @relation("Invitee")
-  referralsAsReferrer      Referral[]        @relation("Referrer")
-  referralsAsReferred      Referral?         @relation("Referred")
-  notifications            Notification[]
-  transactionSplits        TransactionSplit[]
+  foods        Food[]
+  foodLogs     FoodLog[]
+  dietSettings DietSettings?
+  checkIns     BodyCheckIn[]
+  weighIns     WeighIn[]
+  tokens       AutomationToken[]
+  goals        Goal[]
+  reserves     Reserve[]
+  settings     UserSettings?
+  accounts     Account[]
+  categories   Category[]
+  transactions Transaction[]
+  btcEntries   BtcEntry[]
+  trainings    TrainingSession[]
+  achievements Achievement[]
+  achievementAwards AchievementAward[]
+  budgetMonths BudgetMonth[]
+  budgetLines  BudgetLine[]
+  recurrences  Recurrence[]
+  webauthnCredentials WebauthnCredential[]
+  webauthnChallenges  WebauthnChallenge[]
 
   @@map("users")
 }
 
-// ============================================================================
-// HOUSEHOLD & MEMBERSHIP
-// ============================================================================
-
-enum HouseholdRole {
-  OWNER
-  EDITOR
-  VIEWER
+enum FoodSource {
+  TACO
+  CUSTOM
 }
 
-model Household {
+model Food {
+  id          String     @id @default(uuid()) @db.Uuid
+  userId      String?    @map("user_id") @db.Uuid
+  source      FoodSource
+  tacoId      Int?       @unique @map("taco_id")
+  name        String
+  searchName  String     @map("search_name")
+  category    String?
+  kcal100g    Float      @map("kcal_100g")
+  protein100g Float      @map("protein_100g")
+  carbs100g   Float      @map("carbs_100g")
+  fat100g     Float      @map("fat_100g")
+  unitName    String?    @map("unit_name")
+  unitGrams   Float?     @map("unit_grams")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  user User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs FoodLog[]
+
+  @@index([searchName])
+  @@map("foods")
+}
+
+enum Meal {
+  CAFE
+  ALMOCO
+  LANCHE
+  JANTAR
+  CEIA
+}
+
+model FoodLog {
   id        String   @id @default(uuid()) @db.Uuid
-  name      String
+  userId    String   @map("user_id") @db.Uuid
+  date      DateTime @db.Date
+  meal      Meal
+  foodId    String?  @map("food_id") @db.Uuid
+  foodName  String   @map("food_name")
+  grams     Float
+  quantity  Float?
+  unitName  String?  @map("unit_name")
+  kcal      Float
+  protein   Float
+  carbs     Float
+  fat       Float
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
 
-  // Relations
-  members               HouseholdMember[]
-  invites               HouseholdInvite[]
-  accounts              Account[]
-  categories            Category[]
-  transactions          Transaction[]
-  budgets               Budget[]
-  savingsGoals          SavingsGoal[]
-  recurringTransactions RecurringTransaction[]
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  food Food? @relation(fields: [foodId], references: [id], onDelete: SetNull)
 
-  @@map("households")
+  @@index([userId, date])
+  @@map("food_logs")
 }
 
-model HouseholdMember {
-  id          String        @id @default(uuid()) @db.Uuid
-  householdId String        @map("household_id") @db.Uuid
-  userId      String        @map("user_id") @db.Uuid
-  role        HouseholdRole @default(VIEWER)
-  allowPersonalAccountAccess Boolean @default(false) @map("allow_personal_account_access") // Allows other members to use this member's personal accounts in shared household transactions
-  sharedAccountIds Json?     @default("[]") @map("shared_account_ids") // Array of account IDs that this member has specifically chosen to share (overrides allowPersonalAccountAccess when provided)
-  createdAt   DateTime      @default(now()) @map("created_at")
-  updatedAt   DateTime      @updatedAt @map("updated_at")
+model DietSettings {
+  userId    String @id @map("user_id") @db.Uuid
+  marginPct Float  @default(5) @map("margin_pct")
 
-  // Relations
-  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  // Indexes
-  @@unique([householdId, userId])
-  @@index([householdId])
+  @@map("diet_settings")
+}
+
+model BodyCheckIn {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  date       DateTime @db.Date
+  weightKg   Float    @map("weight_kg")
+  bodyFatPct Float?   @map("body_fat_pct")
+  basalKcal  Int?     @map("basal_kcal")
+  kcalTarget Int      @map("kcal_target")
+  notes      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("body_check_ins")
+}
+
+model WeighIn {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  date      DateTime @db.Date
+  weightKg  Float    @map("weight_kg")
+  fasting   Boolean  @default(true)
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("weigh_ins")
+}
+
+enum TaskStatus {
+  BACKLOG
+  TODO
+  DOING
+  REVIEW
+  DONE
+}
+
+enum Difficulty {
+  FACIL
+  MEDIO
+  DIFICIL
+}
+
+enum Priority {
+  BAIXA
+  MEDIA
+  ALTA
+  CRITICA
+}
+
+enum SprintStatus {
+  PLANNED
+  ACTIVE
+  DONE
+}
+
+enum Author {
+  USER
+  CLAUDE
+}
+
+model Sprint {
+  id        String       @id @default(uuid()) @db.Uuid
+  number    Int          @unique
+  name      String
+  goal      String?
+  startDate DateTime     @map("start_date") @db.Date
+  endDate   DateTime     @map("end_date") @db.Date
+  status    SprintStatus @default(PLANNED)
+  tasks     Task[]
+
+  @@map("sprints")
+}
+
+model Task {
+  id          String     @id @default(uuid()) @db.Uuid
+  code        String?    @unique
+  title       String
+  description String     @default("")
+  epic        String
+  difficulty  Difficulty
+  priority    Priority
+  status      TaskStatus @default(BACKLOG)
+  order       Float      @default(0)
+  sprintId    String?    @map("sprint_id") @db.Uuid
+  acceptance  Json       @default("[]")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  sprint   Sprint?       @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  comments TaskComment[]
+
+  @@index([status, order])
+  @@map("tasks")
+}
+
+model TaskComment {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  author    Author
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("task_comments")
+}
+
+model AutomationToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  label      String
+  hash       String    @unique
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+  revokedAt  DateTime? @map("revoked_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("automation_tokens")
+}
+
+enum GoalKind {
+  SPAIN_RESERVE
+  BTC_SATS
+  TRAINING_JIU
+  TRAINING_GYM
+  WEIGHT
+  CUSTOM
+}
+
+enum GoalAggregation {
+  SUM
+  LAST
+}
+
+model Goal {
+  id          String          @id @default(uuid()) @db.Uuid
+  userId      String          @map("user_id") @db.Uuid
+  kind        GoalKind
+  title       String
+  target      Decimal         @db.Decimal(16, 2)
+  unit        String
+  startDate   DateTime        @map("start_date") @db.Date
+  deadline    DateTime        @db.Date
+  deadlineMax DateTime?       @map("deadline_max") @db.Date
+  startValue  Decimal         @default(0) @map("start_value") @db.Decimal(16, 2)
+  aggregation GoalAggregation @default(SUM)
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries  GoalEntry[]
+  reserves Reserve[]
+
   @@index([userId])
-  @@map("household_members")
+  @@map("goals")
 }
 
-enum InviteStatus {
-  PENDING
-  ACCEPTED
-  REJECTED
-  EXPIRED
+model GoalEntry {
+  id        String   @id @default(uuid()) @db.Uuid
+  goalId    String   @map("goal_id") @db.Uuid
+  date      DateTime @db.Date
+  value     Decimal  @db.Decimal(16, 2)
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([goalId, date])
+  @@map("goal_entries")
 }
 
-model HouseholdInvite {
-  id          String        @id @default(uuid()) @db.Uuid
-  householdId String        @map("household_id") @db.Uuid
-  inviterId   String        @map("inviter_id") @db.Uuid
-  inviteeId   String?       @map("invitee_id") @db.Uuid
-  email       String
-  role        HouseholdRole @default(VIEWER)
-  status      InviteStatus  @default(PENDING)
-  expiresAt   DateTime      @map("expires_at")
-  createdAt   DateTime      @default(now()) @map("created_at")
-  updatedAt   DateTime      @updatedAt @map("updated_at")
-  acceptedAt  DateTime?     @map("accepted_at")
-  rejectedAt  DateTime?     @map("rejected_at")
-
-  // Relations
-  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  inviter   User      @relation("Inviter", fields: [inviterId], references: [id], onDelete: Cascade)
-  invitee   User?     @relation("Invitee", fields: [inviteeId], references: [id], onDelete: Cascade)
-
-  // Indexes
-  @@unique([householdId, email, status])
-  @@index([inviteeId])
-  @@index([householdId])
-  @@index([status])
-  @@map("household_invites")
+enum Currency {
+  BRL
+  EUR
 }
 
-// ============================================================================
-// FINANCIAL ENTITIES
-// ============================================================================
+enum ReserveMoveKind {
+  DEPOSIT
+  WITHDRAW
+  FX_BUY // euros bought: amount in EUR, brlAmount paid, rate = brl/eur
+}
+
+model Reserve {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @map("user_id") @db.Uuid
+  name               String
+  currency           Currency @default(BRL)
+  countsTowardGoalId String?  @map("counts_toward_goal_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal  Goal?         @relation(fields: [countsTowardGoalId], references: [id], onDelete: SetNull)
+  moves ReserveMove[]
+
+  @@map("reserves")
+}
+
+model ReserveMove {
+  id           String          @id @default(uuid()) @db.Uuid
+  reserveId    String          @map("reserve_id") @db.Uuid
+  date         DateTime        @db.Date
+  kind         ReserveMoveKind
+  amount       Decimal         @db.Decimal(14, 2)
+  note         String?
+  brlAmount    Decimal?        @map("brl_amount") @db.Decimal(14, 2)
+  rate         Decimal?        @db.Decimal(14, 6)
+  /// FX_BUY paid from a BRL reserve → its WITHDRAW there (deleting the withdrawal deletes the buy).
+  pairedMoveId String?         @unique @map("paired_move_id") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at")
+
+  reserve     Reserve      @relation(fields: [reserveId], references: [id], onDelete: Cascade)
+  transaction Transaction?
+  pairedMove  ReserveMove? @relation("FxPair", fields: [pairedMoveId], references: [id], onDelete: Cascade)
+  pairedBy    ReserveMove? @relation("FxPair")
+
+  @@index([reserveId, date])
+  @@map("reserve_moves")
+}
+
+model UserSettings {
+  userId      String   @id @map("user_id") @db.Uuid
+  spainDate   DateTime @map("spain_date") @db.Date
+  goalsSeeded Boolean  @default(false) @map("goals_seeded")
+  minMonthlyContribution Decimal? @map("min_monthly_contribution") @db.Decimal(14, 2)
+  // Privacy mode (PRIV-01): the PIN is only ever stored as a salted scrypt hash.
+  pinHash         String?   @map("pin_hash")
+  pinFailedCount  Int       @default(0) @map("pin_failed_count")
+  pinLockedUntil  DateTime? @map("pin_locked_until")
+  hideOnOpen      Boolean   @default(true) @map("hide_on_open")
+  autoHideMinutes Int       @default(5) @map("auto_hide_minutes")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
 
 enum AccountType {
   CHECKING
   SAVINGS
-  CREDIT
   CASH
   INVESTMENT
+  OTHER
+  CREDIT_CARD
+}
+
+enum TxKind {
+  INCOME
+  EXPENSE
+  RESERVE
+  CARD_PAYMENT
+  TRANSFER
 }
 
 model Account {
-  id               String        @id @default(uuid()) @db.Uuid
-  householdId      String        @map("household_id") @db.Uuid
-  name             String
-  type             AccountType
-  balance          Decimal       @default(0) @db.Decimal(15, 2) // Mantido para compatibilidade (será total_balance)
-  currency         String        @default("BRL") @db.VarChar(3)
-  isActive         Boolean       @default(true) @map("is_active")
-  status           AccountStatus @default(ACTIVE)
-  color            String?       @db.VarChar(7) // Hex color
-  icon             String? // Icon identifier
-  // Balance fields - separação de saldos
-  totalBalance     Decimal       @default(0) @map("total_balance") @db.Decimal(15, 2) // Saldo total (available + allocated)
-  availableBalance Decimal       @default(0) @map("available_balance") @db.Decimal(15, 2) // Saldo disponível para uso
-  allocatedBalance Decimal       @default(0) @map("allocated_balance") @db.Decimal(15, 2) // Saldo alocado como garantia
-  // Credit card specific fields
-  creditLimit      Decimal?      @map("credit_limit") @db.Decimal(15, 2) // Limite total do cartão
-  totalLimit       Decimal?      @map("total_limit") @db.Decimal(15, 2) // Limite total (creditLimit + allocatedBalance)
-  availableLimit   Decimal?      @map("available_limit") @db.Decimal(15, 2) // Limite disponível (totalLimit - dívida atual)
-  dueDay           Int?          @map("due_day") // Day of month (1-31) - vencimento da fatura
-  closingDay       Int?          @map("closing_day") // Day of month (1-31) - fechamento da fatura
-  bestDayOffset    Int?          @map("best_day_offset") // Dias antes do fechamento que definem o melhor dia para compra (default 10)
-  linkedAccountId  String?       @map("linked_account_id") @db.Uuid // Conta bancária vinculada (para herdar cor)
-  createdAt        DateTime      @default(now()) @map("created_at")
-  updatedAt        DateTime      @updatedAt @map("updated_at")
+  id             String      @id @default(uuid()) @db.Uuid
+  userId         String      @map("user_id") @db.Uuid
+  name           String
+  type           AccountType @default(CHECKING)
+  initialBalance Decimal     @default(0) @map("initial_balance") @db.Decimal(14, 2)
+  archived       Boolean     @default(false)
+  createdAt      DateTime    @default(now()) @map("created_at")
+  // Only for type CREDIT_CARD (initialBalance then holds minus the initial debt)
+  closingDay     Int?        @map("closing_day")
+  dueDay         Int?        @map("due_day")
+  creditLimit    Decimal?    @map("credit_limit") @db.Decimal(14, 2)
 
-  // Relations
-  household             Household              @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  linkedAccount         Account?               @relation("LinkedAccount", fields: [linkedAccountId], references: [id], onDelete: SetNull)
-  linkedCreditCards     Account[]              @relation("LinkedAccount") // Cartões vinculados a esta conta
-  transactions          Transaction[]          @relation("TransactionAccount")
-  fromTransactions      Transaction[]          @relation("TransactionFromAccount")
-  toTransactions        Transaction[]          @relation("TransactionToAccount")
-  relatedTransactions   Transaction[]          @relation("TransactionRelatedAccount")
-  recurringTransactions RecurringTransaction[]
-  savingsGoals          SavingsGoal[]
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[] @relation("TxAccount")
+  cardPayments Transaction[] @relation("TxCard")
+  transfersIn  Transaction[] @relation("TxToAccount")
+  recurrences  Recurrence[]
 
-  // Indexes
-  @@index([householdId])
+  @@index([userId])
   @@map("accounts")
 }
 
-enum CategoryType {
-  INCOME
-  EXPENSE
-}
-
-enum TransactionType {
-  INCOME
-  EXPENSE
-  TRANSFER
-  ALLOCATION
-}
-
-enum AccountStatus {
-  ACTIVE
-  INACTIVE
-}
-
-enum CategoryName {
-  // Income categories
-  SALARY
-  FREELANCE
-  INVESTMENTS
-  SALES
-  RENTAL_INCOME
-  OTHER_INCOME
-
-  // Expense categories
-  FOOD
-  TRANSPORTATION
-  HOUSING
-  HEALTHCARE
-  EDUCATION
-  ENTERTAINMENT
-  CLOTHING
-  UTILITIES
-  SUBSCRIPTIONS
-  ONLINE_SHOPPING
-  GROCERIES
-  RESTAURANT
-  FUEL
-  PHARMACY
-  OTHER_EXPENSES
-
-  // Internal movement categories
-  TRANSFER
-  ALLOCATION
-}
-
-// User-created categories (custom). System categories use CategoryName enum.
-// categoryName in Transaction/Budget/Recurring: enum value (e.g. FOOD) or "CUSTOM:<id>"
 model Category {
-  id          String       @id @default(uuid()) @db.Uuid
-  householdId String       @map("household_id") @db.Uuid
-  name        String       @db.VarChar(100)
-  type        CategoryType // INCOME or EXPENSE only
-  icon        String?      @db.VarChar(50)
-  color       String?      @db.VarChar(7) // Hex, e.g. #3B82F6
-  createdAt   DateTime     @default(now()) @map("created_at")
-  updatedAt   DateTime     @updatedAt @map("updated_at")
+  id       String  @id @default(uuid()) @db.Uuid
+  userId   String  @map("user_id") @db.Uuid
+  name     String
+  kind     TxKind
+  color    String  @default("#A50F25")
+  archived Boolean @default(false)
 
-  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  budgetLines  BudgetLine[]
+  recurrences  Recurrence[]
 
-  @@unique([householdId, name, type])
-  @@index([householdId])
-  @@index([householdId, type])
+  @@unique([userId, kind, name])
   @@map("categories")
 }
 
 model Transaction {
-  id                     String          @id @default(uuid()) @db.Uuid
-  householdId            String          @map("household_id") @db.Uuid
-  type                   TransactionType @default(INCOME) // Tipo de transação: INCOME, EXPENSE, TRANSFER, ALLOCATION
-  accountId              String?         @map("account_id") @db.Uuid // Para INCOME/EXPENSE
-  categoryName           String?         @map("category_name") @db.VarChar(50) // Nullable para TRANSFER/ALLOCATION
-  amount                 Decimal         @db.Decimal(15, 2)
-  description            String?
-  date                   DateTime        @db.Date
-  notes                  String?
-  paid                   Boolean         @default(true) // Flag para indicar se a transação já foi paga/recebida
-  // Transfer fields
-  fromAccountId          String?         @map("from_account_id") @db.Uuid // Conta origem (para TRANSFER)
-  toAccountId            String?         @map("to_account_id") @db.Uuid // Conta destino (para TRANSFER)
-  // Allocation fields
-  relatedEntityId        String?         @map("related_entity_id") @db.Uuid // ID da entidade relacionada (ex: cartão de crédito para ALLOCATION)
-  // Recurring transaction reference
-  recurringTransactionId String?         @map("recurring_transaction_id") @db.Uuid
-  // Installment fields
-  installmentId          String?         @map("installment_id")
-  installmentNumber      Int?            @map("installment_number")
-  totalInstallments      Int?            @map("total_installments")
-  attachmentUrl          String?         @map("attachment_url")
-  // Split expense fields
-  isSplit                Boolean         @default(false) @map("is_split") // Indica se a transação é dividida entre membros
-  createdAt              DateTime        @default(now()) @map("created_at")
-  updatedAt              DateTime        @updatedAt @map("updated_at")
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  accountId     String   @map("account_id") @db.Uuid
+  categoryId    String?  @map("category_id") @db.Uuid
+  kind          TxKind
+  amount        Decimal  @db.Decimal(14, 2)
+  date          DateTime @db.Date
+  description   String
+  note          String?
+  reserveMoveId String?  @unique @map("reserve_move_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+  // CARD_PAYMENT only: the card being paid and the invoice (YYYY-MM) it was paid on
+  cardId        String?  @map("card_id") @db.Uuid
+  invoiceMonth  String?  @map("invoice_month")
+  // TRANSFER only: the destination account (accountId is the origin)
+  toAccountId   String?  @map("to_account_id") @db.Uuid
+  // Card purchase in N installments: one EXPENSE row per installment, sharing the group id; invoiceMonth = that installment's invoice
+  installmentGroupId String? @map("installment_group_id") @db.Uuid
+  installmentNumber  Int?    @map("installment_number")
+  installmentCount   Int?    @map("installment_count")
+  // Posted by a recurrence: (recurrenceId, recurrenceDate) is unique, so the job never posts an occurrence twice
+  recurrenceId       String?   @map("recurrence_id") @db.Uuid
+  recurrenceDate     DateTime? @map("recurrence_date") @db.Date
 
-  // Relations
-  household            Household             @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  account              Account?              @relation("TransactionAccount", fields: [accountId], references: [id], onDelete: SetNull)
-  fromAccount          Account?              @relation("TransactionFromAccount", fields: [fromAccountId], references: [id], onDelete: SetNull)
-  toAccount            Account?              @relation("TransactionToAccount", fields: [toAccountId], references: [id], onDelete: SetNull)
-  relatedAccount       Account?              @relation("TransactionRelatedAccount", fields: [relatedEntityId], references: [id], onDelete: SetNull)
-  recurringTransaction RecurringTransaction? @relation(fields: [recurringTransactionId], references: [id], onDelete: SetNull)
-  splits                TransactionSplit[]    // Divisões da transação entre membros
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account     Account      @relation("TxAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  card        Account?     @relation("TxCard", fields: [cardId], references: [id], onDelete: Restrict)
+  toAccount   Account?     @relation("TxToAccount", fields: [toAccountId], references: [id], onDelete: Restrict)
+  category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  reserveMove ReserveMove? @relation(fields: [reserveMoveId], references: [id], onDelete: Cascade)
+  recurrence  Recurrence?  @relation(fields: [recurrenceId], references: [id], onDelete: SetNull)
 
-  // Indexes for common queries
-  @@index([householdId])
-  @@index([householdId, date])
-  @@index([householdId, categoryName])
-  @@index([householdId, type])
+  @@index([userId, date])
   @@index([accountId])
-  @@index([fromAccountId])
+  @@index([cardId])
   @@index([toAccountId])
-  @@index([relatedEntityId])
-  @@index([date])
-  @@index([recurringTransactionId])
-  @@index([installmentId])
+  @@index([installmentGroupId])
+  @@unique([recurrenceId, recurrenceDate])
   @@map("transactions")
 }
 
-// ============================================================================
-// BUDGETING & GOALS
-// ============================================================================
-
-model Budget {
-  id           String       @id @default(uuid()) @db.Uuid
-  householdId  String       @map("household_id") @db.Uuid
-  categoryName String       @map("category_name") @db.VarChar(50)
-  monthlyLimit Decimal      @map("monthly_limit") @db.Decimal(15, 2)
-  month        DateTime     @db.Date // Month this budget applies to (start of month)
-  type         CategoryType // INCOME or EXPENSE
-  createdAt    DateTime     @default(now()) @map("created_at")
-  updatedAt    DateTime     @updatedAt @map("updated_at")
-
-  // Relations
-  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-
-  // One budget per category per household per month
-  @@unique([householdId, categoryName, month])
-  @@index([householdId])
-  @@index([householdId, month])
-  @@map("budgets")
-}
-
-model SavingsGoal {
-  id            String    @id @default(uuid()) @db.Uuid
-  householdId   String    @map("household_id") @db.Uuid
-  accountId     String?   @map("account_id") @db.Uuid
-  name          String
-  targetAmount  Decimal   @map("target_amount") @db.Decimal(15, 2)
-  currentAmount Decimal   @default(0) @map("current_amount") @db.Decimal(15, 2)
-  targetDate    DateTime? @map("target_date") @db.Date
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
-
-  // Relations
-  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  account   Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
-
-  // Indexes
-  @@index([householdId])
-  @@index([accountId])
-  @@map("savings_goals")
-}
-
-// ============================================================================
-// RECURRING TRANSACTIONS
-// ============================================================================
-
 enum RecurrenceFrequency {
-  DAILY
-  WEEKLY
-  BIWEEKLY
   MONTHLY
-  YEARLY
+  WEEKLY
 }
 
-model RecurringTransaction {
-  id           String              @id @default(uuid()) @db.Uuid
-  householdId  String              @map("household_id") @db.Uuid
-  accountId    String              @map("account_id") @db.Uuid
-  categoryName String              @map("category_name") @db.VarChar(50)
-  amount       Decimal             @db.Decimal(15, 2)
-  description  String?
-  frequency    RecurrenceFrequency
-  startDate    DateTime            @map("start_date") @db.Date
-  endDate      DateTime?           @map("end_date") @db.Date
-  nextRunAt    DateTime            @map("next_run_at") @db.Date
-  lastRunDate  DateTime?           @map("last_run_date") @db.Date
-  isActive     Boolean             @default(true) @map("is_active")
-  createdAt    DateTime            @default(now()) @map("created_at")
-  updatedAt    DateTime            @updatedAt @map("updated_at")
+// Recurring INCOME/EXPENSE on an account or card (account = card, like a purchase). The daily job posts every
+// occurrence from nextDate up to today and moves nextDate on; null = past endDate. Posted rows are plain transactions.
+model Recurrence {
+  id          String              @id @default(uuid()) @db.Uuid
+  userId      String              @map("user_id") @db.Uuid
+  accountId   String              @map("account_id") @db.Uuid
+  categoryId  String?             @map("category_id") @db.Uuid
+  kind        TxKind
+  amount      Decimal             @db.Decimal(14, 2)
+  description String
+  note        String?
+  frequency   RecurrenceFrequency
+  startDate   DateTime            @map("start_date") @db.Date
+  endDate     DateTime?           @map("end_date") @db.Date
+  nextDate    DateTime?           @map("next_date") @db.Date
+  paused      Boolean             @default(false)
+  createdAt   DateTime            @default(now()) @map("created_at")
 
-  // Relations
-  household    Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   account      Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  category     Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   transactions Transaction[]
 
-  // Indexes
-  // REGRA DE NEGÓCIO: Índice em nextRunAt para otimizar busca do cronjob
-  // O cronjob busca apenas recorrências com nextRunAt <= hoje
-  @@index([householdId])
-  @@index([nextRunAt])
-  @@index([isActive, nextRunAt])
-  @@map("recurring_transactions")
-}
-
-// ============================================================================
-// TRANSACTION SPLIT (Expense Sharing)
-// ============================================================================
-
-model TransactionSplit {
-  id            String    @id @default(uuid()) @db.Uuid
-  transactionId String    @map("transaction_id") @db.Uuid
-  userId        String    @map("user_id") @db.Uuid
-  amount        Decimal   @db.Decimal(15, 2) // Valor que este usuário deve pagar
-  paid          Boolean   @default(false) // Se já foi pago
-  paidAt        DateTime? @map("paid_at") // Data do pagamento
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
-
-  // Relations
-  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
-  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  // Indexes
-  @@unique([transactionId, userId]) // Um usuário só pode ter uma divisão por transação
-  @@index([transactionId])
   @@index([userId])
-  @@index([paid])
-  @@map("transaction_splits")
+  @@index([nextDate])
+  @@map("recurrences")
 }
 
-// ============================================================================
-// USER FEEDBACK
-// ============================================================================
+// Q-01: daily FX/BTC quotes cache (global, not per user). Today's row is refreshed in place.
+model Quote {
+  pair      String
+  date      DateTime @db.Date
+  bid       Decimal  @db.Decimal(18, 6)
+  fetchedAt DateTime @default(now()) @map("fetched_at")
 
-model UserFeedback {
-  id              String   @id @default(uuid()) @db.Uuid
-  email           String
-  score           Int // 1 to 5 stars
-  feedbackContent String?  @map("feedback_content") @db.Text
-  createdAt       DateTime @default(now()) @map("created_at")
-
-  @@index([email])
-  @@index([createdAt])
-  @@map("user_feedback")
+  @@id([pair, date])
+  @@map("quotes")
 }
 
-// ============================================================================
-// REFERRALS
-// ============================================================================
+// BTC-01: sats ledger; negative = sale / transfer out
+model BtcEntry {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  date      DateTime @db.Date
+  sats      BigInt
+  brlPaid   Decimal? @map("brl_paid") @db.Decimal(14, 2)
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
 
-model Referral {
-  id           String   @id @default(uuid()) @db.Uuid
-  referrerId   String   @map("referrer_id") @db.Uuid // User who referred
-  referredId   String   @map("referred_id") @db.Uuid // User who was referred
-  referralCode String   @map("referral_code") @db.VarChar(20) // The code used
-  createdAt    DateTime @default(now()) @map("created_at")
-
-  // Relations
-  referrer User @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
-  referred User @relation("Referred", fields: [referredId], references: [id], onDelete: Cascade)
-
-  // One referral per referred user (prevent duplicates)
-  @@unique([referredId])
-  @@index([referrerId])
-  @@index([referredId])
-  @@index([referralCode])
-  @@map("referrals")
-}
-
-// ============================================================================
-// NOTIFICATIONS
-// ============================================================================
-
-enum NotificationType {
-  HOUSEHOLD_INVITE
-  BUDGET_ALERT
-  TRANSACTION_REMINDER
-  GOAL_UPDATE
-  // Future types can be added here
-}
-
-enum NotificationStatus {
-  UNREAD
-  READ
-  ARCHIVED
-}
-
-model Notification {
-  id          String             @id @default(uuid()) @db.Uuid
-  userId      String             @map("user_id") @db.Uuid
-  type        NotificationType
-  status      NotificationStatus @default(UNREAD)
-  title       String
-  message     String
-  metadata    Json?              // Flexible data for different notification types (e.g., { inviteId, householdId, etc. })
-  deepLink    String?            @map("deep_link") // Deep link URL (e.g., /app/notifications/:id or /households/:id/invites/:inviteId)
-  readAt      DateTime?          @map("read_at")
-  archivedAt  DateTime?          @map("archived_at")
-  createdAt   DateTime           @default(now()) @map("created_at")
-  updatedAt   DateTime           @updatedAt @map("updated_at")
-  expiresAt   DateTime?          @map("expires_at") // Optional expiration (for invites, etc.)
-
-  // Relations
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  // Indexes
+  @@index([userId, date])
+  @@map("btc_entries")
+}
+
+enum TrainingType {
+  JIU
+  GYM
+}
+
+model TrainingSession {
+  id          String       @id @default(uuid()) @db.Uuid
+  userId      String       @map("user_id") @db.Uuid
+  date        DateTime     @db.Date
+  type        TrainingType
+  durationMin Int?         @map("duration_min")
+  note        String?
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, type])
+  @@map("training_sessions")
+}
+
+// A-01: unlocked medals. The catalog and rules live in code (src/modules/achievements); a row is never deleted.
+model Achievement {
+  userId     String    @map("user_id") @db.Uuid
+  code       String
+  unlockedAt DateTime  @default(now()) @map("unlocked_at")
+  seenAt     DateTime? @map("seen_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, code])
+  @@map("achievements")
+}
+
+/// Repeatable (monthly) medals: one row per period it was earned; the shelf shows the count ("x3").
+model AchievementAward {
+  userId    String    @map("user_id") @db.Uuid
+  code      String
+  period    String // YYYY-MM for monthly medals
+  awardedAt DateTime  @default(now()) @map("awarded_at")
+  seenAt    DateTime? @map("seen_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, code, period])
+  @@map("achievement_awards")
+}
+
+// FIN-03: a month's budget. A month without a row inherits the latest earlier one (copied from the previous month).
+model BudgetMonth {
+  userId String   @map("user_id") @db.Uuid
+  month  String // YYYY-MM
+  limit  Decimal? @db.Decimal(14, 2) // overall cap; null = only per-category limits
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, month])
+  @@map("budget_months")
+}
+
+model BudgetLine {
+  userId     String  @map("user_id") @db.Uuid
+  month      String
+  categoryId String  @map("category_id") @db.Uuid
+  amount     Decimal @db.Decimal(14, 2)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([userId, month, categoryId])
+  @@map("budget_lines")
+}
+
+/// A platform authenticator (Face ID, Windows Hello) allowed to reveal the hidden values.
+model WebauthnCredential {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  credentialId String    @unique @map("credential_id")
+  publicKey    Bytes     @map("public_key")
+  counter      BigInt    @default(0)
+  transports   String[]
+  deviceName   String    @map("device_name")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  lastUsedAt   DateTime? @map("last_used_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
-  @@index([userId, status])
-  @@index([userId, type])
-  @@index([status])
-  @@index([type])
-  @@index([createdAt])
-  @@map("notifications")
+  @@map("webauthn_credentials")
+}
+
+/// Pending WebAuthn challenge: in the database because serverless instances share no memory. Deleted as it is used.
+model WebauthnChallenge {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  kind      String
+  challenge String   @unique
+  expiresAt DateTime @map("expires_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("webauthn_challenges")
 }

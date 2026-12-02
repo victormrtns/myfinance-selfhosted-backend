@@ -1,41 +1,15 @@
 import 'dotenv/config';
+import { buildApp } from './app.js';
+import { env } from './shared/config/env.js';
+import { disconnectDatabase } from './shared/db/prisma.js';
 
-// Set timezone to UTC-3 (Brazil)
-process.env.TZ = 'America/Sao_Paulo';
+const app = await buildApp();
+await app.listen({ port: Number(process.env.PORT) || env.PORT, host: '0.0.0.0' });
 
-// REGRA DE NEGÓCIO: Detectar se deve executar cron job ou servidor HTTP
-// Se RAILWAY_CRON_SERVICE=true, executa o cron job e termina
-// Caso contrário, inicia o servidor HTTP normalmente
-const isCronService = process.env.RAILWAY_CRON_SERVICE === 'true';
-
-if (isCronService) {
-  // Executar cron job e terminar
-  import('./jobs/processRecurrences.js').then(({ runCronJob }) => {
-    runCronJob();
-  }).catch((error) => {
-    console.error('❌ Fatal error running cron job:', error);
-    if (error instanceof Error) {
-      console.error('Error message:', error.message);
-      console.error('Stack trace:', error.stack);
-    }
-    process.exit(1);
-  });
-} else {
-  // Iniciar servidor HTTP normalmente
-  import('./app.js').then(({ startServer }) => {
-    startServer().catch((error) => {
-      console.error('❌ Fatal error starting server:', error);
-      if (error instanceof Error) {
-        console.error('Error message:', error.message);
-        console.error('Stack trace:', error.stack);
-      }
-      process.exit(1);
-    });
-  });
-}
-
-
-
-
-
-
+const shutdown = async () => {
+  await app.close();
+  await disconnectDatabase();
+  process.exit(0);
+};
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

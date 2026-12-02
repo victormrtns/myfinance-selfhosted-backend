@@ -11,6 +11,8 @@ declare global {
 function createPrismaClient(): PrismaClient {
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
+    // Serverless: few connections per instance; Neon's pooler does the rest.
+    max: env.NODE_ENV === 'production' ? 3 : 10,
   });
   
   const adapter = new PrismaPg(pool);
@@ -28,19 +30,6 @@ export const prisma = globalThis.__prisma ?? createPrismaClient();
 
 if (isDevelopment) {
   globalThis.__prisma = prisma;
-}
-
-export async function connectDatabase(): Promise<void> {
-  try {
-    await prisma.$connect();
-    // Set timezone to UTC-3 (America/Sao_Paulo) in PostgreSQL
-    await prisma.$executeRaw`SET timezone = 'America/Sao_Paulo'`;
-    console.log('✅ Database connected (timezone: UTC-3)');
-  } catch (error) {
-    console.error('❌ Database connection failed:', error);
-    // Don't exit - allow server to start for health checks
-    throw error;
-  }
 }
 
 export async function disconnectDatabase(): Promise<void> {

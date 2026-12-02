@@ -1,145 +1,47 @@
+import type { Category } from '../../generated/prisma/client.js';
 import { prisma } from '../../shared/db/prisma.js';
-import { NotFoundError, ConflictError, CategoryInUseError } from '../../shared/errors/index.js';
-import { toCustomCategoryName } from '../../shared/utils/categoryHelpers.js';
-import type {
-  CreateCategoryInput,
-  UpdateCategoryInput,
-  ListCategoriesQuery,
-} from './categories.schema.js';
+import { NotFoundError } from '../../shared/errors/index.js';
+import type { z } from 'zod';
+import type { createCategorySchema, updateCategorySchema } from './categories.schema.js';
 
-/**
- * Create a custom category
- */
-export async function createCategory(input: CreateCategoryInput) {
-  const existing = await prisma.category.findFirst({
-    where: {
-      householdId: input.householdId!,
-      name: input.name,
-      type: input.type,
-    },
-  });
+const DEFAULTS = {
+  EXPENSE: ['Alimentação', 'Mercado', 'Moradia', 'Transporte', 'Saúde', 'Lazer', 'Assinaturas', 'Educação', 'Compras', 'Outros'],
+  INCOME: ['Salário', 'Freela', 'Rendimentos', 'Outros'],
+} as const;
 
-  if (existing) {
-    throw new ConflictError('Category with this name and type already exists');
-  }
+// Distinct colours that read on a light background; incomes are greens/teals.
+const PALETTE = {
+  EXPENSE: ['#A50F25', '#D97706', '#2563EB', '#7C3AED', '#DB2777', '#0891B2', '#EA580C', '#475569', '#65A30D', '#9333EA'],
+  INCOME: ['#059669', '#0D9488', '#15803D', '#0F766E'],
+} as const;
 
-  return await prisma.category.create({
-    data: {
-      householdId: input.householdId!,
-      name: input.name,
-      type: input.type,
-      icon: input.icon ?? undefined,
-      color: input.color ?? undefined,
-    },
-  });
+const toDto = (c: Category) => ({ id: c.id, name: c.name, kind: c.kind, color: c.color, archived: c.archived });
+
+/** Seeds the defaults while the user has no category at all (categories are archived, never deleted). */
+async function ensureCategories(userId: string) {
+  if (await prisma.category.count({ where: { userId } })) return;
+  const data = Object.entries(DEFAULTS).flatMap(([kind, names]) => names.map((name, i) => ({ userId, kind: kind as 'INCOME' | 'EXPENSE', name, color: PALETTE[kind as 'INCOME' | 'EXPENSE'][i] })));
+  await prisma.category.createMany({ data, skipDuplicates: true }); // parallel first reads collide on the unique key
 }
 
-/**
- * Get custom category by ID (must belong to household)
- */
-export async function getCategory(categoryId: string, householdId: string) {
-  const category = await prisma.category.findFirst({
-    where: { id: categoryId, householdId },
-  });
-
-  if (!category) {
-    throw new NotFoundError('Category');
-  }
-
-  return category;
+export async function listCategories(userId: string, kind?: 'INCOME' | 'EXPENSE') {
+  await ensureCategories(userId);
+  const rows = await prisma.category.findMany({ where: { userId, ...(kind && { kind }) }, orderBy: [{ kind: 'asc' }, { name: 'asc' }] });
+  return rows.map(toDto);
 }
 
-/**
- * Find custom category by ID only (used by GET /:id to resolve householdId for auth)
- */
-export async function findCategoryById(categoryId: string) {
-  return prisma.category.findUnique({
-    where: { id: categoryId },
-  });
+export async function getCategory(userId: string, id: string) {
+  const c = await prisma.category.findFirst({ where: { id, userId } });
+  if (!c) throw new NotFoundError('Category');
+  return c;
 }
 
-/**
- * List custom categories for a household
- */
-export async function listCategories(query: ListCategoriesQuery) {
-  const { householdId, type } = query;
-
-  const categories = await prisma.category.findMany({
-    where: {
-      householdId: householdId!,
-      ...(type && { type }),
-    },
-    orderBy: [{ type: 'asc' }, { name: 'asc' }],
-  });
-
-  return categories;
+export async function createCategory(userId: string, input: z.infer<typeof createCategorySchema>) {
+  await ensureCategories(userId); // otherwise a first custom category would block the seed
+  return toDto(await prisma.category.create({ data: { userId, ...input } }));
 }
 
-/**
- * Update custom category
- */
-export async function updateCategory(
-  categoryId: string,
-  householdId: string,
-  input: UpdateCategoryInput
-) {
-  const category = await prisma.category.findFirst({
-    where: { id: categoryId, householdId },
-  });
-
-  if (!category) {
-    throw new NotFoundError('Category');
-  }
-
-  if (input.name && input.name !== category.name) {
-    const existing = await prisma.category.findFirst({
-      where: {
-        householdId,
-        name: input.name,
-        type: category.type,
-        id: { not: categoryId },
-      },
-    });
-    if (existing) {
-      throw new ConflictError('Category with this name and type already exists');
-    }
-  }
-
-  return await prisma.category.update({
-    where: { id: categoryId },
-    data: {
-      ...(input.name != null && { name: input.name }),
-      ...(input.icon !== undefined && { icon: input.icon }),
-      ...(input.color !== undefined && { color: input.color }),
-    },
-  });
-}
-
-/**
- * Delete custom category only if not used in transactions, budgets, or recurring
- */
-export async function deleteCategory(categoryId: string, householdId: string) {
-  const category = await prisma.category.findFirst({
-    where: { id: categoryId, householdId },
-  });
-
-  if (!category) {
-    throw new NotFoundError('Category');
-  }
-
-  const customName = toCustomCategoryName(categoryId);
-
-  const [txCount, budgetCount, recCount] = await Promise.all([
-    prisma.transaction.count({ where: { householdId, categoryName: customName } }),
-    prisma.budget.count({ where: { householdId, categoryName: customName } }),
-    prisma.recurringTransaction.count({ where: { householdId, categoryName: customName } }),
-  ]);
-
-  if (txCount > 0 || budgetCount > 0 || recCount > 0) {
-    throw new CategoryInUseError('Category is in use');
-  }
-
-  await prisma.category.delete({
-    where: { id: categoryId },
-  });
+export async function updateCategory(userId: string, id: string, input: z.infer<typeof updateCategorySchema>) {
+  await getCategory(userId, id);
+  return toDto(await prisma.category.update({ where: { id }, data: input }));
 }
