@@ -32,6 +32,8 @@ model User {
   budgetMonths BudgetMonth[]
   budgetLines  BudgetLine[]
   recurrences  Recurrence[]
+  webauthnCredentials WebauthnCredential[]
+  webauthnChallenges  WebauthnChallenge[]
 
   @@map("users")
 }
@@ -333,6 +335,12 @@ model UserSettings {
   spainDate   DateTime @map("spain_date") @db.Date
   goalsSeeded Boolean  @default(false) @map("goals_seeded")
   minMonthlyContribution Decimal? @map("min_monthly_contribution") @db.Decimal(14, 2)
+  // Privacy mode (PRIV-01): the PIN is only ever stored as a salted scrypt hash.
+  pinHash         String?   @map("pin_hash")
+  pinFailedCount  Int       @default(0) @map("pin_failed_count")
+  pinLockedUntil  DateTime? @map("pin_locked_until")
+  hideOnOpen      Boolean   @default(true) @map("hide_on_open")
+  autoHideMinutes Int       @default(5) @map("auto_hide_minutes")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -568,4 +576,35 @@ model BudgetLine {
 
   @@id([userId, month, categoryId])
   @@map("budget_lines")
+}
+
+/// A platform authenticator (Face ID, Windows Hello) allowed to reveal the hidden values.
+model WebauthnCredential {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  credentialId String    @unique @map("credential_id")
+  publicKey    Bytes     @map("public_key")
+  counter      BigInt    @default(0)
+  transports   String[]
+  deviceName   String    @map("device_name")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  lastUsedAt   DateTime? @map("last_used_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("webauthn_credentials")
+}
+
+/// Pending WebAuthn challenge: in the database because serverless instances share no memory. Deleted as it is used.
+model WebauthnChallenge {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  kind      String
+  challenge String   @unique
+  expiresAt DateTime @map("expires_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("webauthn_challenges")
 }

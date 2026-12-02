@@ -13,6 +13,8 @@ const schema = z.object({
   FIREBASE_CLIENT_EMAIL: z.string().optional(),
   FIREBASE_PRIVATE_KEY: z.string().optional(),
   GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
+  WEBAUTHN_RP_ID: z.string().default('localhost'), // the frontend's hostname
+  WEBAUTHN_ORIGINS: z.string().optional(), // comma-separated frontend origins; unset = ALLOWED_ORIGINS
   CRON_SECRET: z.string().optional(), // Vercel Cron bearer; unset = /cron/* answers 503
 });
 
@@ -26,6 +28,7 @@ export const env = {
   ...parsed.data,
   AUTH_ALLOWED_EMAILS: list(parsed.data.AUTH_ALLOWED_EMAILS).map((e) => e.toLowerCase()),
   ALLOWED_ORIGINS: list(parsed.data.ALLOWED_ORIGINS),
+  WEBAUTHN_ORIGINS: list(parsed.data.WEBAUTHN_ORIGINS ?? parsed.data.ALLOWED_ORIGINS ?? 'http://localhost:5173'),
 };
 export const isProduction = env.NODE_ENV === 'production';
 export const isDevelopment = env.NODE_ENV === 'development';
