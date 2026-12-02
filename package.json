@@ -41,6 +41,7 @@
     "board:import": "tsx src/scripts/import-backlog.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "e2e:server": "tsx src/scripts/e2e-server.ts"
   }
 }

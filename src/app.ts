@@ -34,11 +34,25 @@ const firebaseVerifier: VerifyIdToken = async (token) => {
   return getFirebaseAuth().verifyIdToken(token);
 };
 
+// QA-01: local browser tests can't do Google login, so `Bearer e2e` stands in for the allowed user.
+// Read from process.env on each buildApp() call, so a test can prove production refuses it.
+const e2eVerifier: VerifyIdToken = async (token) => {
+  if (token !== 'e2e') throw new Error('bad token');
+  return { uid: 'e2e', email: env.AUTH_ALLOWED_EMAILS[0] };
+};
+function pickVerifier(injected?: VerifyIdToken): VerifyIdToken {
+  if (process.env.E2E_FAKE_AUTH !== '1') return injected ?? firebaseVerifier;
+  if (process.env.NODE_ENV === 'production') throw new Error('E2E_FAKE_AUTH is not allowed in production');
+  return e2eVerifier;
+}
+
 export async function buildApp(deps: { verifyIdToken?: VerifyIdToken } = {}): Promise<FastifyInstance> {
+  const verifyIdToken = pickVerifier(deps.verifyIdToken);
   const app = Fastify({ logger: env.NODE_ENV === 'test' ? false : { level: isProduction ? 'info' : 'debug' }, trustProxy: true });
 
   // Single user: a plain per-IP limit is enough.
-  await app.register(rateLimit, { max: 300, timeWindow: 60_000 });
+  // The browser tests reload every screen twice in a minute (~600 calls); production keeps 300.
+  await app.register(rateLimit, { max: verifyIdToken === e2eVerifier ? 5_000 : 300, timeWindow: 60_000 });
   await app.register(helmet);
   await app.register(cors, {
     origin: (origin, cb) => cb(null, !origin || env.ALLOWED_ORIGINS.includes(origin)),
@@ -49,7 +63,7 @@ export async function buildApp(deps: { verifyIdToken?: VerifyIdToken } = {}): Pr
 
   app.get('/health', { config: { public: true } }, async () => ({ status: 'ok', apiVersion: API_VERSION }));
 
-  await app.register(authPlugin, { verifyIdToken: deps.verifyIdToken ?? firebaseVerifier });
+  await app.register(authPlugin, { verifyIdToken });
   achievementHooks(app);
   await app.register(authRoutes);
   await app.register(bodyRoutes);
