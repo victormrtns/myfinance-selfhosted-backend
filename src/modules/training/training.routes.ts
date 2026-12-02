@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { createSessionSchema, idParam, rangeSchema, summaryQuery, updateSessionSchema } from './training.schema.js';
+import { createSessionSchema, idParam, progressQuery, rangeSchema, summaryQuery, updateSessionSchema } from './training.schema.js';
 import * as svc from './training.service.js';
 
 export async function trainingRoutes(app: FastifyInstance) {
@@ -13,6 +13,10 @@ export async function trainingRoutes(app: FastifyInstance) {
   app.delete('/training/:id', async (req, reply) => {
     await svc.deleteSession(req.actor.userId, idParam.parse(req.params).id);
     return reply.code(204).send();
+  });
+  app.get('/training/progress', async (req) => {
+    const q = progressQuery.parse(req.query);
+    return svc.progress(req.actor.userId, q.date, q.weeks);
   });
   app.get('/training/summary', async (req) => svc.summary(req.actor.userId, summaryQuery.parse(req.query).date));
 }

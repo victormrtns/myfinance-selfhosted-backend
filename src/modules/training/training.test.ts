@@ -77,4 +77,30 @@ describe('training routes', () => {
     expect(after.find((g: { kind: string }) => g.kind === 'TRAINING_JIU').current).toBe(2);
     expect(after.find((g: { kind: string }) => g.kind === 'TRAINING_GYM').current).toBe(0); // 2027 window
   });
+
+  it("progress aggregates the user's data and never leaks another user's", async () => {
+    const other = await prisma.user.create({ data: { email: 'other@example.com', firebaseUid: 'uid-other' } });
+    const o = { userId: other.id };
+    await prisma.trainingSession.createMany({ data: ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05'].map((d) => ({ ...o, date: new Date(d), type: 'GYM' as const, durationMin: 500 })) });
+    await prisma.weighIn.create({ data: { ...o, date: new Date('2026-11-04'), weightKg: 150 } });
+    await prisma.bodyCheckIn.create({ data: { ...o, date: new Date('2026-10-01'), weightKg: 150, bodyFatPct: 40, kcalTarget: 100 } });
+    await prisma.foodLog.create({ data: { ...o, date: new Date('2026-11-03'), meal: 'ALMOCO', foodName: 'x', grams: 100, kcal: 5000, protein: 0, carbs: 0, fat: 0 } });
+
+    await post({ date: '2026-11-03', type: 'JIU', durationMin: 90 });
+    await app.inject({ method: 'PUT', url: '/body/weigh-ins/2026-11-04', headers: authHeader(), payload: { weightKg: 88.4 } });
+    const me = await prisma.user.findUniqueOrThrow({ where: { email: 'owner@example.com' } });
+    await prisma.bodyCheckIn.create({ data: { userId: me.id, date: new Date('2026-11-01'), weightKg: 89, bodyFatPct: 22, kcalTarget: 2000 } });
+    for (const meal of ['ALMOCO', 'JANTAR'] as const) await prisma.foodLog.create({ data: { userId: me.id, date: new Date('2026-11-03'), meal, foodName: 'x', grams: 100, kcal: 500, protein: 0, carbs: 0, fat: 0 } });
+    const r = await get('/training/progress?weeks=2&date=2026-11-08');
+    expect(r.statusCode).toBe(200);
+    expect(r.json().weeks).toEqual([
+      { start: '2026-10-26', jiu: 0, gym: 0, minutes: 0, weightKg: 89, dietPct: 0 },
+      { start: '2026-11-02', jiu: 1, gym: 0, minutes: 90, weightKg: 88.4, dietPct: 14 },
+    ]);
+    expect(r.json().month).toEqual({ month: '2026-11', trainings: 1, minutes: 90, dietPct: 13, weightChangeKg: -0.6 });
+    expect(r.json().summary).toMatchObject({ fatPct: 22, trainings: 0, kgLost: null });
+    expect(r.json().records).toEqual({ week: { start: '2026-11-02', trainings: 1 }, month: { month: '2026-11', trainings: 1 } });
+    expect((await get('/training/progress')).json().weeks).toHaveLength(12);
+    expect((await get('/training/progress?weeks=0')).statusCode).toBe(400);
+  });
 });

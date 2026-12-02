@@ -79,7 +79,7 @@ export async function repeatYesterday(userId: string, date: string, meal: Meal) 
   return created;
 }
 
-async function factsFor(userId: string, from: string, to: string): Promise<DayFacts[]> {
+export async function factsFor(userId: string, from: string, to: string): Promise<DayFacts[]> {
   const [logs, checkIns] = await Promise.all([
     prisma.foodLog.findMany({ where: { userId, date: { gte: dates.toDbDate(from), lte: dates.toDbDate(to) } } }),
     prisma.bodyCheckIn.findMany({ where: { userId, date: { lte: dates.toDbDate(to) } }, orderBy: { date: 'asc' } }),
