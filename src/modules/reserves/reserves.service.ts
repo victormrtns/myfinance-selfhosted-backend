@@ -174,14 +174,15 @@ export async function fxBuy(userId: string, eurId: string, input: z.infer<typeof
 }
 
 /** GET /reserves/fx/summary: the euro position (weighted average cost) and every buy, newest first. */
-export async function fxOverview(userId: string) {
+/** With `day`: only moves up to that day, at the quote in force on it. */
+export async function fxOverview(userId: string, day?: string) {
   const [reserve, moves, quote] = await Promise.all([
     prisma.reserve.findFirst({ where: { userId, currency: 'EUR' }, orderBy: { createdAt: 'asc' } }),
     prisma.reserveMove.findMany({
-      where: { reserve: { userId, currency: 'EUR' } }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+      where: { reserve: { userId, currency: 'EUR' }, ...(day && { date: { lte: toDbDate(day) } }) }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
       include: { transaction: { select: { accountId: true } }, pairedMove: { select: { reserveId: true } } },
     }),
-    eurRate(),
+    eurRate(day),
   ]);
   const buys = moves.filter((m) => m.kind === 'FX_BUY').reverse().map((m) => ({
     id: m.id, reserveId: m.reserveId, date: fromDbDate(m.date), eurAmount: m.amount.toFixed(2), brlAmount: m.brlAmount?.toFixed(2) ?? null,

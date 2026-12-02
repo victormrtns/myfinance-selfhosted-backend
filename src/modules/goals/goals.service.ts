@@ -99,9 +99,9 @@ async function goalView(userId: string, g: Goal, today: string) {
   };
 }
 
-export async function listGoals(userId: string) {
+/** Every goal as of `today` (a past day replays the values and the pace on that day). */
+export async function listGoals(userId: string, today = todayLocal()) {
   await ensureGoals(userId);
-  const today = todayLocal();
   const rows = await prisma.goal.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } });
   rows.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)); // stable: customs keep creation order
   const goals = await Promise.all(rows.map((g) => goalView(userId, g, today)));

@@ -40,11 +40,12 @@ export function monthsLeft(g: GoalSpec, today: string): number {
   return Math.max(1, monthIndex(activeDeadline(g, today)) - from + 1);
 }
 
-const remaining = (g: GoalSpec, current: number) => Math.max(0, isDecreasing(g) ? current - g.target : g.target - current);
+type Way = Pick<GoalSpec, 'kind' | 'target' | 'startValue'>;
+const remaining = (g: Way, current: number) => Math.max(0, isDecreasing(g) ? current - g.target : g.target - current);
 
 export const monthlyPace = (g: GoalSpec, current: number, today: string) => remaining(g, current) / monthsLeft(g, today);
 
-export function progressPct(g: GoalSpec, current: number): number {
+export function progressPct(g: Way, current: number): number {
   const span = g.target - g.startValue;
   if (span === 0) return remaining(g, current) === 0 ? 100 : 0;
   return Math.min(100, Math.max(0, ((current - g.startValue) / span) * 100));

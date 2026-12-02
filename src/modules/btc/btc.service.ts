@@ -2,7 +2,7 @@ import { Prisma, type BtcEntry } from '../../generated/prisma/client.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { AppError, NotFoundError } from '../../shared/errors/index.js';
 import { fromDbDate, toDbDate } from '../../shared/dates.js';
-import { getQuote, type QuoteDto } from '../quotes/quotes.service.js';
+import { getQuote, getQuoteOn, type QuoteDto } from '../quotes/quotes.service.js';
 import type { z } from 'zod';
 import type { entrySchema } from './btc.schema.js';
 
@@ -72,11 +72,13 @@ export function costBasis(entries: { sats: number; brlPaid: string | null }[]) {
   return { pricedSats: sats, paid };
 }
 
-export async function summary(userId: string) {
-  const [sats, entries] = await Promise.all([totalSats(prisma, userId), prisma.btcEntry.count({ where: { userId } })]);
+/** With `day`: only entries up to that day, at the quote in force on it. */
+export async function summary(userId: string, day?: string) {
+  const where = { userId, ...(day && { date: { lte: toDbDate(day) } }) };
+  const [sats, entries] = await Promise.all([totalSats(prisma, userId, day), prisma.btcEntry.count({ where })]);
   // No quote at all (never fetched, API down) still shows the sats.
-  const quote: QuoteDto | null = await getQuote('BTC-BRL').catch((e) => { if (e instanceof AppError && e.code === 'QUOTE_UNAVAILABLE') return null; throw e; });
-  const rows = await prisma.btcEntry.findMany({ where: { userId }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] });
+  const quote: QuoteDto | null = await (day ? getQuoteOn('BTC-BRL', day) : getQuote('BTC-BRL')).catch((e) => { if (e instanceof AppError && e.code === 'QUOTE_UNAVAILABLE') return null; throw e; });
+  const rows = await prisma.btcEntry.findMany({ where, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] });
   const { pricedSats, paid } = costBasis(rows.map(toDto));
   const priced = pricedSats.gt(0);
   const pricedValue = quote && priced ? pricedSats.div(SATS_PER_BTC).times(quote.bid) : null;

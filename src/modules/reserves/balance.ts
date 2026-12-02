@@ -1,7 +1,7 @@
 import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { toDbDate } from '../../shared/dates.js';
-import { getQuote } from '../quotes/quotes.service.js';
+import { getQuote, getQuoteOn } from '../quotes/quotes.service.js';
 
 /** Deposits and euro buys minus withdrawals of the matching moves (in the reserve's own currency). Works inside a transaction too. */
 export async function sumMoves(db: Prisma.TransactionClient, where: Prisma.ReserveMoveWhereInput): Promise<Prisma.Decimal> {
@@ -14,9 +14,9 @@ export async function sumMoves(db: Prisma.TransactionClient, where: Prisma.Reser
 const towardGoal = (goalId: string, currency: 'BRL' | 'EUR', day?: string): Prisma.ReserveMoveWhereInput =>
   ({ ...(day && { date: { lte: toDbDate(day) } }), reserve: { countsTowardGoalId: goalId, currency } });
 
-/** Today's EUR-BRL bid, or null when no quote can be had (network down and nothing cached). */
-export const eurRate = async () => {
-  const q = await getQuote('EUR-BRL').catch(() => null);
+/** Today's (or `day`'s) EUR-BRL bid, or null when no quote can be had (network down and nothing cached). */
+export const eurRate = async (day?: string) => {
+  const q = await (day ? getQuoteOn('EUR-BRL', day) : getQuote('EUR-BRL')).catch(() => null);
   return q && { rate: new Prisma.Decimal(q.bid), stale: q.stale };
 };
 
