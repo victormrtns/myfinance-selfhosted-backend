@@ -23,6 +23,7 @@ import { trainingRoutes } from './modules/training/training.routes.js';
 import { budgetRoutes } from './modules/budget/budget.routes.js';
 import { recurrenceRoutes } from './modules/recurrences/recurrences.routes.js';
 import { portfolioRoutes } from './modules/portfolio/portfolio.routes.js';
+import { reportRoutes } from './modules/reports/reports.routes.js';
 import { achievementHooks, achievementRoutes } from './modules/achievements/achievements.routes.js';
 
 export const API_VERSION = '2027.1';
@@ -67,6 +68,7 @@ export async function buildApp(deps: { verifyIdToken?: VerifyIdToken } = {}): Pr
   await app.register(budgetRoutes);
   await app.register(recurrenceRoutes);
   await app.register(portfolioRoutes);
+  await app.register(reportRoutes);
   await app.register(achievementRoutes);
   return app;
 }
