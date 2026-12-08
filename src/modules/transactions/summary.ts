@@ -12,7 +12,7 @@ const zero = () => new Prisma.Decimal(0);
 
 /**
  * One month of transactions. RESERVE is money saved, not spent: it never counts as expense.
- * A card purchase is an EXPENSE in the month it was made, so CARD_PAYMENT (paying the invoice) counts nowhere.
+ * A card purchase is an EXPENSE in its booking month (booking.ts: the invoice's due month), so CARD_PAYMENT (paying the invoice) counts nowhere.
  */
 export function monthSummary(txs: readonly SummaryTx[]) {
   let income = zero(), expense = zero(), reserved = zero();

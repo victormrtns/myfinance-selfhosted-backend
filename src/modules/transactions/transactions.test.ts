@@ -21,7 +21,7 @@ describe('transactions', () => {
     const r = await post({ accountId: acc.id, kind: 'EXPENSE', amount: '42.90', date: '2026-12-02', description: 'iFood', categoryId: food.id, note: 'pizza' });
     expect(r.statusCode).toBe(201);
     expect(r.json()).toEqual({
-      id: r.json().id, accountId: acc.id, accountName: 'Nubank', cardId: null, cardName: null, invoiceMonth: null, categoryId: food.id, categoryName: 'Alimentação', categoryColor: food.color,
+      id: r.json().id, accountId: acc.id, accountName: 'Nubank', cardId: null, cardName: null, invoiceMonth: null, bookingMonth: '2026-12', categoryId: food.id, categoryName: 'Alimentação', categoryColor: food.color,
       kind: 'EXPENSE', amount: '42.90', date: '2026-12-02', description: 'iFood', note: 'pizza', reserveMoveId: null, reserveKind: null, toAccountId: null, toAccountName: null,
       installmentGroupId: null, installmentNumber: null, installmentCount: null, recurrenceId: null,
     });

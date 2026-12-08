@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { AppError, BadRequestError, NotFoundError } from '../../shared/errors/index.js';
-import { addDays, fromDbDate, monthKey, toDbDate, todayLocal } from '../../shared/dates.js';
+import { fromDbDate, monthKey, toDbDate, todayLocal } from '../../shared/dates.js';
 import { usableAccount, usableCard } from '../accounts/accounts.service.js';
 import { addMonths, cycleOf, dayIn } from '../cards/invoices.js';
 import { getCategory } from '../categories/categories.service.js';
 import { addMove, deleteMove } from '../reserves/reserves.service.js';
 import { monthSummary, positiveMonthsStreak } from './summary.js';
+import { bookingAccount, bookingMonth, bookingWindow } from './booking.js';
 import type { z } from 'zod';
 import type { createTxSchema, listTxQuery, updateTxSchema } from './transactions.schema.js';
 
@@ -32,6 +33,8 @@ export const toDto = (t: Row) => {
     cardId: onCard ? t.accountId : t.cardId, cardName: onCard ? t.account.name : t.card?.name ?? null,
     invoiceMonth: onCard ? t.invoiceMonth ?? cycleOf(fromDbDate(t.date), { closingDay: t.account.closingDay!, dueDay: t.account.dueDay! }) : t.invoiceMonth,
     categoryId: t.categoryId, categoryName: t.category?.name ?? null, categoryColor: t.category?.color ?? null,
+    /** The month it counts in for stats: a card row's invoice due month, else the month of its date. */
+    bookingMonth: bookingMonth(t),
     kind: t.kind, amount: t.amount.toFixed(2), date: fromDbDate(t.date), description: t.description, note: t.note,
     reserveMoveId: t.reserveMoveId, reserveKind: t.reserveMove?.kind ?? null,
     toAccountId: t.toAccountId, toAccountName: t.toAccount?.name ?? null,
@@ -39,9 +42,6 @@ export const toDto = (t: Row) => {
     recurrenceId: t.recurrenceId,
   };
 };
-
-/** [first day, first day of next month) */
-const monthRange = (m: string) => ({ gte: toDbDate(`${m}-01`), lt: toDbDate(`${monthKey(addDays(`${m}-28`, 4))}-01`) });
 
 async function getTx(userId: string, id: string) {
   const t = await prisma.transaction.findFirst({ where: { id, userId }, include: { ...include, reserveMove: true } });
@@ -59,13 +59,13 @@ export async function assertCategory(userId: string, categoryId: string | null |
 export async function listTransactions(userId: string, q: z.infer<typeof listTxQuery>) {
   const rows = await prisma.transaction.findMany({
     where: {
-      userId, categoryId: q.categoryId, kind: q.kind, ...(q.month && { date: monthRange(q.month) }),
+      userId, categoryId: q.categoryId, kind: q.kind, ...(q.month && { date: bookingWindow(q.month) }), // month = booking month, filtered below
       ...(q.accountId && { OR: [{ accountId: q.accountId }, { toAccountId: q.accountId }] }), // + transfers into it
       ...(q.cardId && { OR: [{ accountId: q.cardId }, { cardId: q.cardId }] }), // purchases/refunds + payments
     },
     include, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
   });
-  return rows.map(toDto);
+  return rows.filter((t) => !q.month || bookingMonth(t) === q.month).map(toDto);
 }
 
 export async function createTransaction(userId: string, input: z.infer<typeof createTxSchema>) {
@@ -153,21 +153,21 @@ export async function deleteTransaction(userId: string, id: string) {
 
 export async function summary(userId: string, month = monthKey(todayLocal())) {
   const [rows, history] = await Promise.all([
-    prisma.transaction.findMany({ where: { userId, date: monthRange(month) }, include }),
-    // Streak: income − expense per month, up to the queried one.
+    prisma.transaction.findMany({ where: { userId, date: bookingWindow(month) }, include }),
+    // Streak: income − expense per booking month, up to the queried one (later months are ignored by the streak).
     prisma.transaction.findMany({
-      where: { userId, kind: { in: ['INCOME', 'EXPENSE'] }, date: { lt: monthRange(month).lt } },
-      select: { kind: true, amount: true, date: true },
+      where: { userId, kind: { in: ['INCOME', 'EXPENSE'] }, date: { lt: bookingWindow(month).lt } },
+      select: { kind: true, amount: true, date: true, invoiceMonth: true, account: { select: bookingAccount } },
     }),
   ]);
   const nets = new Map<string, Prisma.Decimal>();
   for (const t of history) {
-    const m = monthKey(fromDbDate(t.date));
+    const m = bookingMonth(t);
     const signed = t.kind === 'INCOME' ? t.amount : t.amount.neg();
     nets.set(m, nets.has(m) ? nets.get(m)!.plus(signed) : signed);
   }
   return {
-    ...monthSummary(rows.map((t) => ({ kind: t.kind, amount: t.amount, reserveKind: t.reserveMove?.kind, category: t.category }))),
+    ...monthSummary(rows.filter((t) => bookingMonth(t) === month).map((t) => ({ kind: t.kind, amount: t.amount, reserveKind: t.reserveMove?.kind, category: t.category }))),
     positiveMonthsStreak: positiveMonthsStreak(nets, month, todayLocal()),
   };
 }

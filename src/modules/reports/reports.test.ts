@@ -73,7 +73,7 @@ describe('GET /reports/monthly', async () => {
     const card = (await req('POST', '/cards', { name: 'Visa', closingDay: 5, dueDay: 12 })).json();
     await tx({ accountId: a.id, kind: 'INCOME', amount: '5000', categoryId: salary.id });
     await tx({ accountId: a.id, kind: 'EXPENSE', amount: '80', categoryId: food.id });
-    await tx({ cardId: card.id, kind: 'EXPENSE', amount: '50', categoryId: fun.id, date: '2026-01-31' }); // single purchase: month of its date
+    await tx({ cardId: card.id, kind: 'EXPENSE', amount: '50', categoryId: fun.id, date: '2026-01-31' }); // after closing: February invoice, due 12/02 → February
     await tx({ cardId: card.id, kind: 'EXPENSE', amount: '300', categoryId: fun.id, date: '2026-01-31', installments: 3 }); // invoices Feb, Mar, Apr
     await tx({ accountId: a.id, toAccountId: b.id, kind: 'TRANSFER', amount: '2000' });
     const { id: reserveId } = (await req('GET', '/reserves')).json()[0];
@@ -81,14 +81,13 @@ describe('GET /reports/monthly', async () => {
     expect((await req('POST', `/cards/${card.id}/invoices/2026-02/payments`, { fromAccountId: a.id, amount: '150', date: '2026-01-20' })).statusCode).toBe(201);
 
     const jan = await report('2026-01');
-    expect(jan).toMatchObject({ income: '5000.00', expenses: '130.00', balance: '4870.00' });
+    expect(jan).toMatchObject({ income: '5000.00', expenses: '80.00', balance: '4920.00' });
     expect(jan.byCategory).toEqual([
-      { categoryId: food.id, name: 'Alimentação', color: expect.any(String), amount: '80.00', pct: 0.6154 },
-      { categoryId: fun.id, name: 'Lazer', color: expect.any(String), amount: '50.00', pct: 0.3846 },
+      { categoryId: food.id, name: 'Alimentação', color: expect.any(String), amount: '80.00', pct: 1 },
     ]);
     const apr = await report('2026-04');
     expect(apr.evolution.map((e: { month: string; expenses: string }) => [e.month, e.expenses])).toEqual([
-      ['2025-11', '0.00'], ['2025-12', '0.00'], ['2026-01', '130.00'], ['2026-02', '100.00'], ['2026-03', '100.00'], ['2026-04', '100.00'],
+      ['2025-11', '0.00'], ['2025-12', '0.00'], ['2026-01', '80.00'], ['2026-02', '150.00'], ['2026-03', '100.00'], ['2026-04', '100.00'],
     ]);
     for (const m of ['2026-01', '2026-02', '2026-03', '2026-04']) {
       expect((await report(m)).expenses).toBe((await req('GET', `/budget?month=${m}`)).json().spent); // both agree on what is spend

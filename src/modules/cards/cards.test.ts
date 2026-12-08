@@ -66,7 +66,7 @@ describe('card purchases', () => {
     const r = await buy(c.id, '2024-03-11', '42.90', { categoryId: food.id });
     expect(r.statusCode).toBe(201);
     expect(r.json()).toEqual({
-      id: r.json().id, accountId: null, accountName: null, cardId: c.id, cardName: 'Visa', invoiceMonth: '2024-04',
+      id: r.json().id, accountId: null, accountName: null, cardId: c.id, cardName: 'Visa', invoiceMonth: '2024-04', bookingMonth: '2024-04',
       categoryId: food.id, categoryName: 'Alimentação', categoryColor: food.color,
       kind: 'EXPENSE', amount: '42.90', date: '2024-03-11', description: 'Compra', note: null, reserveMoveId: null, reserveKind: null, toAccountId: null, toAccountName: null,
       installmentGroupId: null, installmentNumber: null, installmentCount: null, recurrenceId: null,
@@ -74,7 +74,8 @@ describe('card purchases', () => {
     expect(await balances()).toEqual(['100.00']);
     expect((await json('GET', '/cards'))[0].currentDebt).toBe('42.90');
     expect(await json('GET', `/transactions?cardId=${c.id}`)).toHaveLength(1);
-    expect(await json('GET', '/transactions?month=2024-03')).toHaveLength(1);
+    expect(await json('GET', '/transactions?month=2024-03')).toHaveLength(0); // bought after closing: listed in April, its invoice's month
+    expect(await json('GET', '/transactions?month=2024-04')).toHaveLength(1);
   });
 
   it('a refund (INCOME on the card) lowers the debt', async () => {
@@ -167,7 +168,7 @@ describe('invoices and payments', () => {
     const r = await pay(c.id, '2024-03', acc.id, '400');
     expect(r.statusCode).toBe(201);
     expect(r.json()).toEqual({
-      id: r.json().id, accountId: acc.id, accountName: 'Nubank', cardId: c.id, cardName: 'Visa', invoiceMonth: '2024-03',
+      id: r.json().id, accountId: acc.id, accountName: 'Nubank', cardId: c.id, cardName: 'Visa', invoiceMonth: '2024-03', bookingMonth: '2024-03',
       categoryId: null, categoryName: null, categoryColor: null,
       kind: 'CARD_PAYMENT', amount: '400.00', date: '2024-03-15', description: 'Fatura Visa', note: null, reserveMoveId: null, reserveKind: null, toAccountId: null, toAccountName: null,
       installmentGroupId: null, installmentNumber: null, installmentCount: null, recurrenceId: null,

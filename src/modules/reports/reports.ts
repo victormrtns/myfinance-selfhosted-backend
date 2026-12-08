@@ -3,8 +3,8 @@ import { addDays, monthKey } from '../../shared/dates.js';
 import type { Money } from '../accounts/balance.js';
 
 /**
- * One INCOME or EXPENSE row, already placed in its month: `invoiceMonth ?? month of date`, the same rule as the budget
- * (an installment counts in its invoice month, a single card purchase and everything else in the month of its date).
+ * One INCOME or EXPENSE row, already placed in its month by `bookingMonth` (transactions/booking.ts), the same rule as the budget
+ * (a card row counts in the month its invoice is due, everything else in the month of its date).
  * TRANSFER, RESERVE and CARD_PAYMENT only move money between the user's own pockets and never get here.
  */
 export type ReportTx = { kind: 'INCOME' | 'EXPENSE'; month: string; amount: Money; category: { id: string; name: string; color: string } | null };

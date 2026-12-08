@@ -65,7 +65,7 @@ describe('API', async () => {
     expect(b.lines.find((l: { categoryId: string }) => l.categoryId === food.id)).toMatchObject({ amount: null, spent: '30.00', status: null });
   });
 
-  it('counts expenses and card purchases by purchase date; transfers, RESERVE and card payments are not spending', async () => {
+  it('counts expenses and card purchases in their invoice due month; transfers, RESERVE and card payments are not spending', async () => {
     const cats = await categories();
     const food = cats.find((c) => c.name === 'Alimentação')!, fun = cats.find((c) => c.name === 'Lazer')!;
     const a = (await req('POST', '/accounts', { name: 'A', initialBalance: '10000' })).json();
@@ -74,11 +74,12 @@ describe('API', async () => {
     const put = await req('PUT', '/budget/2026-01', { limit: '1000', lines: [{ categoryId: food.id, amount: '100' }, { categoryId: fun.id, amount: '200' }] });
     expect(put.statusCode).toBe(200);
     await tx({ accountId: a.id, kind: 'EXPENSE', amount: '80', categoryId: food.id });
-    await tx({ cardId: card.id, kind: 'EXPENSE', amount: '250', categoryId: fun.id, date: '2026-01-31' }); // falls in February's invoice
+    await tx({ cardId: card.id, kind: 'EXPENSE', amount: '250', categoryId: fun.id, date: '2026-01-05' }); // closing day: January invoice, due 12/01
     await tx({ accountId: a.id, toAccountId: b.id, kind: 'TRANSFER', amount: '5000' });
     const { id: reserveId } = (await req('GET', '/reserves')).json()[0];
     await tx({ accountId: a.id, kind: 'RESERVE', amount: '700', reserveId, reserveKind: 'DEPOSIT', description: undefined });
-    expect((await req('POST', `/cards/${card.id}/invoices/2026-02/payments`, { fromAccountId: a.id, amount: '250', date: '2026-01-20' })).statusCode).toBe(201);
+    expect((await req('POST', `/cards/${card.id}/invoices/2026-01/payments`, { fromAccountId: a.id, amount: '250', date: '2026-01-20' })).statusCode).toBe(201);
+    await tx({ cardId: card.id, kind: 'EXPENSE', amount: '999', categoryId: fun.id, date: '2026-01-06' }); // after closing: February
     const r = (await req('GET', '/budget?month=2026-01')).json();
     expect(r).toMatchObject({ limit: '1000.00', spent: '330.00', pct: 0.33, status: 'OK' });
     const line = (id: string) => r.lines.find((l: { categoryId: string }) => l.categoryId === id);

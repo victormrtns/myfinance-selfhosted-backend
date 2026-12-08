@@ -1,7 +1,8 @@
 import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { BadRequestError } from '../../shared/errors/index.js';
-import { fromDbDate, monthKey, todayLocal } from '../../shared/dates.js';
+import { monthKey, todayLocal } from '../../shared/dates.js';
+import { bookingAccount, bookingMonth } from '../transactions/booking.js';
 import { listCategories } from '../categories/categories.service.js';
 import { bestBudgetStreak, budgetFor, budgetStreak, closedMonths, spentByCategory, status, type BudgetDef, type Expense } from './budget.js';
 import type { Money } from '../accounts/balance.js';
@@ -13,11 +14,11 @@ export async function loadBudgetData(userId: string): Promise<{ defs: BudgetDef[
   const [months, lines, rows] = await Promise.all([
     prisma.budgetMonth.findMany({ where: { userId }, orderBy: { month: 'asc' } }),
     prisma.budgetLine.findMany({ where: { userId } }),
-    prisma.transaction.findMany({ where: { userId, kind: 'EXPENSE' }, select: { date: true, amount: true, categoryId: true, invoiceMonth: true } }),
+    prisma.transaction.findMany({ where: { userId, kind: 'EXPENSE' }, select: { date: true, amount: true, categoryId: true, invoiceMonth: true, account: { select: bookingAccount } } }),
   ]);
   return {
     defs: months.map((m) => ({ month: m.month, limit: m.limit, lines: lines.filter((l) => l.month === m.month) })),
-    expenses: rows.map((e) => ({ month: e.invoiceMonth ?? monthKey(fromDbDate(e.date)), categoryId: e.categoryId, amount: e.amount })),
+    expenses: rows.map((e) => ({ month: bookingMonth(e), categoryId: e.categoryId, amount: e.amount })),
   };
 }
 

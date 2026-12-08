@@ -48,12 +48,12 @@ describe('installments', () => {
     expect(await rows(d.id)).toEqual([[1, 2, '10.00', '2027-01-31', '2027-02'], [2, 2, '10.00', '2027-02-28', '2027-03']]);
   });
 
-  it('the budget counts each installment in its invoice month; cash purchases stay on the purchase date', async () => {
+  it('the budget counts each installment and single purchase in its invoice due month', async () => {
     const c = await card();
     await buy(c.id, '2026-11-25', '300', 3);
     await call('POST', '/transactions', { cardId: c.id, kind: 'EXPENSE', amount: '50', date: '2026-11-25', description: 'Mercado' });
     const spent = async (m: string) => (await json('GET', `/budget?month=${m}`)).spent;
-    expect([await spent('2026-11'), await spent('2026-12'), await spent('2027-01'), await spent('2027-02')]).toEqual(['50.00', '100.00', '100.00', '100.00']);
+    expect([await spent('2026-11'), await spent('2026-12'), await spent('2027-01'), await spent('2027-02')]).toEqual(['0.00', '150.00', '100.00', '100.00']); // the single purchase is on the December invoice too
   });
 
   it('deleting drops the installments still to come; billed ones stay', async () => {
